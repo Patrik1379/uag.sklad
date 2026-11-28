@@ -11,7 +11,7 @@ from .db import get_db
 LINES_SQL = """
 SELECT pp.id AS pp_id, pp.project_id, pp.qty_required, pp.note AS pp_note, pp.integrated, pp.integrated_qty,
        pp.qty_ordered, pp.ordered_at,
-       pa.id AS part_id, pa.code, pa.order_code, pa.ean, pa.name, pa.image, pa.unit,
+       pa.id AS part_id, pa.code, pa.order_code, pa.ean, pa.name, pa.image, pa.unit, pa.note AS part_note,
        pa.manufacturer, pa.supplier, pa.location, pa.location_id, pa.rack_id, pa.shelf,
        COALESCE(r.qty, 0) AS received
 FROM project_parts pp

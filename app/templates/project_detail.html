@@ -55,7 +55,7 @@
   {% endif %}
   <div class="table-wrap">
   <table class="data" id="lines">
-    <thead><tr><th class="chk"><input type="checkbox" id="chk-all" title="Označiť všetky zobrazené"></th><th></th><th>Označenie / obj. číslo</th><th>Názov</th><th>Umiestnenie</th><th class="num">Potrebné</th><th class="num">Naskladnené</th><th class="num">Chýba</th><th class="num" title="Objednané a ešte nedodané kusy – príjem do projektu ich automaticky odpočíta">Objednané</th><th class="num">Objednať</th><th>Stav</th><th></th></tr></thead>
+    <thead><tr><th class="chk"><input type="checkbox" id="chk-all" title="Označiť všetky zobrazené"></th><th></th><th>Označenie / obj. číslo</th><th>Poznámka</th><th>Názov</th><th>Umiestnenie</th><th class="num">Potrebné</th><th class="num">Naskladnené</th><th class="num">Chýba</th><th class="num" title="Objednané a ešte nedodané kusy – príjem do projektu ich automaticky odpočíta">Objednané</th><th class="num">Objednať</th><th>Stav</th><th></th></tr></thead>
     <tbody>
     {% for l in lines %}
       <tr class="row-{{ l.state }}" data-state="{{ l.state if l.state in ('ok', 'integrated') else 'missing' }}" data-order="{{ 1 if l.to_order else 0 }}">
@@ -63,6 +63,7 @@
         <td style="width:3.6rem">{{ thumb(l.image, l.name, upload=url_for('main.part_image', part_id=l.part_id)) }}</td>
         <td class="mono"><a href="{{ url_for('main.part_detail', part_id=l.part_id) }}"><b>{{ l.code }}</b></a>
           {% if l.order_code %}<div class="small" style="color:var(--ink-2)">{{ l.order_code }}</div>{% endif %}</td>
+        <td class="part-note small">{% if l.part_note %}<span title="{{ l.part_note }}">{{ l.part_note }}</span>{% endif %}</td>
         <td>{{ l.name }}{% if l.manufacturer %}<div class="small muted">{{ l.manufacturer }}</div>{% endif %}
           {%- if l.pp_note %}<div class="small muted pp-note" title="{{ l.pp_note }}">{{ l.pp_note }}</div>{% endif %}</td>
         <td>{{ location(l) }}</td>
@@ -118,7 +119,7 @@
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="12" class="empty">Projekt zatiaľ nemá žiadne diely.</td></tr>
+      <tr><td colspan="13" class="empty">Projekt zatiaľ nemá žiadne diely.</td></tr>
     {% endfor %}
     </tbody>
   </table>
