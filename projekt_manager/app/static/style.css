@@ -881,3 +881,8 @@ body { font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neu
   --primary: #5b8fe6; --primary-weak: #1f2b47; --nav: #10141a;
 }
 [data-theme="dark"] .btn-primary:hover { background: #4a7fd6; }
+
+/* oznam „Čo je nové“ */
+.news-overlay { position: fixed; inset: 0; z-index: 80; background: rgba(10,15,25,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.news-dialog { width: min(560px, 100%); margin: 0; box-shadow: 0 18px 50px rgba(0,0,0,.3); }
+.news-text { white-space: pre-line; line-height: 1.55; max-height: 60vh; overflow: auto; }

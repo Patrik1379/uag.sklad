@@ -843,6 +843,20 @@ def project_lines_integrated(pid):
     return redirect(url_for("main.project_detail", pid=pid))
 
 
+@bp.route("/projekty/<int:pid>/diely/<int:pp_id>/poznamka", methods=["POST"])
+@login_required
+def project_line_note(pid, pp_id):
+    """Poznámka k dielu v rámci projektu (iná ako poznámka na skladovej karte)."""
+    db = get_db()
+    db.query("SELECT id FROM project_parts WHERE id = ? AND project_id = ?", (pp_id, pid), one=True) or abort(404)
+    note = request.form.get("note", "").replace("\r\n", "\n").strip()[:1000] or None
+    db.execute("UPDATE project_parts SET note = ? WHERE id = ?", (note, pp_id))
+    db.commit()
+    if request.headers.get("X-Requested-With"):
+        return ("", 204)
+    return redirect(url_for("main.project_detail", pid=pid))
+
+
 @bp.route("/projekty/<int:pid>/diely/<int:pp_id>/na-stroji", methods=["POST"])
 @login_required
 def project_line_integrated_qty(pid, pp_id):
@@ -1049,18 +1063,18 @@ def project_export(pid):
     ws.append([f"{project['name']} – zákazka {project['order_no']}"])
     ws["A1"].font = Font(bold=True, size=14)
     ws.append([])
-    head = ["Označenie", "Objednávacie číslo", "EAN", "Názov", "Výrobca", "Umiestnenie", "Potrebné", "Na stroji", "Naskladnené", "Chýba", "Objednané", "Objednať", "Stav"]
+    head = ["Označenie", "Objednávacie číslo", "EAN", "Názov", "Poznámka", "Výrobca", "Umiestnenie", "Potrebné", "Na stroji", "Naskladnené", "Chýba", "Objednané", "Objednať", "Stav"]
     ws.append(head)
     for c in ws[3]:
         c.font = Font(bold=True)
     fills = {"ok": "D6F2D6", "partial": "FFF0C2", "missing": "F8D7D7", "integrated": "DCE8FA"}
     labels = {"ok": "Naskladnené", "partial": "Čiastočne", "missing": "Chýba", "integrated": "Na stroji"}
     for l in lines:
-        ws.append([l["code"], l["order_code"], l.get("ean"), l["name"], l["manufacturer"], location_label(l), l["qty_required"],
+        ws.append([l["code"], l["order_code"], l.get("ean"), l["name"], l.get("pp_note") or "", l["manufacturer"], location_label(l), l["qty_required"],
                    l["integrated_qty"] or None, l["received"], l["missing"], l["ordered"] or None, l["to_order"] or None, labels[l["state"]]])
         for c in ws[ws.max_row]:
             c.fill = PatternFill("solid", fgColor=fills[l["state"]])
-    for col, w in zip("ABCDEFGHIJKLM", (14, 22, 16, 40, 18, 30, 10, 10, 12, 10, 11, 10, 14)):
+    for col, w in zip("ABCDEFGHIJKLMN", (14, 22, 16, 40, 30, 18, 30, 10, 10, 12, 10, 11, 10, 14)):
         ws.column_dimensions[col].width = w
     buf = io.BytesIO()
     wb.save(buf)
@@ -1636,6 +1650,38 @@ def settings():
     return render_template("settings.html", cfg=cfg, recipients=project_recipients(cfg), users=users,
                            default_url=request.url_root.rstrip("/"), linked=linked, server=_server_info(),
                            norm_todo=_norm_candidates())
+
+
+@bp.route("/nastavenia/novinky", methods=["POST"])
+@admin_required
+def settings_news():
+    """Oznam „Čo je nové“ – každý používateľ ho uvidí raz (pri najbližšom otvorení aplikácie)."""
+    from .mailer import get_settings, save_settings
+
+    cfg = get_settings()
+    text = request.form.get("news_text", "").replace("\r\n", "\n").strip()
+    values = {"news_text": text}
+    if text and (text != cfg.get("news_text", "").strip() or request.form.get("again")):
+        values["news_version"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    save_settings(values)
+    if not text:
+        flash("Oznam bol vypnutý.", "ok")
+    elif "news_version" in values:
+        flash("Oznam uložený – každý ho uvidí pri najbližšom otvorení aplikácie.", "ok")
+    else:
+        flash("Oznam sa nezmenil – kto ho už videl, neuvidí ho znova (zaškrtnite „zobraziť znova všetkým“).", "warn")
+    return redirect(url_for("main.settings") + "#novinky")
+
+
+@bp.route("/novinky/videne", methods=["POST"])
+@login_required
+def news_seen():
+    from .mailer import get_settings
+
+    db = get_db()
+    db.execute("UPDATE users SET news_seen = ? WHERE id = ?", (get_settings().get("news_version", ""), current_user()["id"]))
+    db.commit()
+    return ("", 204) if request.headers.get("X-Requested-With") else _back(url_for("main.dashboard"))
 
 
 def _server_info():

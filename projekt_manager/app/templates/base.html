@@ -7,7 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='%230f8a5f'/><g fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round'><rect x='5.5' y='6.5' width='13' height='12' rx='1.6'/><path d='M5.5 10h13M9 5v3M15 5v3'/></g></svg>">
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
   <script>try{if(localStorage.getItem("theme")==="dark")document.documentElement.dataset.theme="dark";}catch(e){}</script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=19">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=20">
 </head>
 <body>
 {% from "_text_size.html" import text_size_switch with context %}
@@ -52,6 +52,25 @@
   {% block content %}{% endblock %}
 </main>
 {% if due_reminders %}{% include '_reminder_popup.html' %}{% endif %}
+{% if news %}
+<div class="news-overlay" id="news-dlg">
+  <div class="news-dialog card" role="dialog" aria-labelledby="news-title">
+    <h2 id="news-title" style="margin:0 0 10px">📣 Čo je nové</h2>
+    <div class="news-text">{{ news.text }}</div>
+    <form method="post" action="{{ url_for('main.news_seen') }}" id="news-form" style="display:flex;justify-content:flex-end;margin-top:14px">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ request.full_path }}">
+      <button class="btn btn-primary">Rozumiem</button>
+    </form>
+  </div>
+</div>
+<script>
+document.getElementById('news-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  document.getElementById('news-dlg').hidden = true;
+  try { await fetch(e.target.action, { method: 'POST', body: new FormData(e.target), headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' }); } catch (err) {}
+});
+</script>
+{% endif %}
 {% if current_user %}<script src="{{ url_for('static', filename='img.js') }}?v=1"></script>
 <script src="{{ url_for('static', filename='rem.js') }}?v=1"></script>{% endif %}
 {% block scripts %}{% endblock %}

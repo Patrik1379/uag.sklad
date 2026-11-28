@@ -10,6 +10,18 @@
   </div>
 </div>
 
+<form method="post" action="{{ url_for('main.settings_news') }}" class="card" id="novinky">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2>📣 Čo je nové – oznam pre používateľov</h2>
+  <p class="muted small" style="margin-top:0">Napíšte, čo ste v aplikácii zmenili alebo pridali. Každý používateľ to uvidí <b>raz</b> v okne pri najbližšom otvorení aplikácie. Prázdne pole = oznam sa nezobrazuje.</p>
+  <textarea name="news_text" rows="5" placeholder="Napr.:&#10;• Pribudli Pripomienky s upozornením e-mailom&#10;• Úlohu môžu riešiť viacerí naraz">{{ news_cfg.get('news_text', '') }}</textarea>
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px">
+    <button class="btn btn-primary">Uložiť oznam</button>
+    <label style="display:inline-flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="again" value="1" style="width:auto;margin:0"> zobraziť znova všetkým (aj tým, čo ho už videli)</label>
+    {% if news_cfg.get('news_version') and news_cfg.get('news_text') %}<span class="small muted">naposledy zverejnené {{ news_cfg.news_version|sk_date }}</span>{% endif %}
+  </div>
+</form>
+
 <div class="settings-layout">
 <form method="post" class="settings-main" autocomplete="off">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

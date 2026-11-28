@@ -63,9 +63,10 @@
         <td style="width:3.6rem">{{ thumb(l.image, l.name, upload=url_for('main.part_image', part_id=l.part_id)) }}</td>
         <td class="mono"><a href="{{ url_for('main.part_detail', part_id=l.part_id) }}"><b>{{ l.code }}</b></a>
           {% if l.order_code %}<div class="small" style="color:var(--ink-2)">{{ l.order_code }}</div>{% endif %}</td>
-        <td class="part-note small">{% if l.part_note %}<span title="{{ l.part_note }}">{{ l.part_note }}</span>{% endif %}</td>
-        <td>{{ l.name }}{% if l.manufacturer %}<div class="small muted">{{ l.manufacturer }}</div>{% endif %}
-          {%- if l.pp_note %}<div class="small muted pp-note" title="{{ l.pp_note }}">{{ l.pp_note }}</div>{% endif %}</td>
+        <td class="part-note small"><textarea class="pp-note-input" rows="1" maxlength="1000" placeholder="+ poznámka"
+              data-post="{{ url_for('main.project_line_note', pid=project.id, pp_id=l.pp_id) }}"
+              title="Poznámka k dielu v tomto projekte (v iných projektoch môže byť iná)">{{ l.pp_note or '' }}</textarea></td>
+        <td>{{ l.name }}{% if l.manufacturer %}<div class="small muted">{{ l.manufacturer }}</div>{% endif %}</td>
         <td>{{ location(l) }}</td>
         <td class="num">
           {% if is_admin %}
@@ -210,5 +211,25 @@ document.querySelectorAll('#filters a').forEach(a => a.addEventListener('click',
     tr.style.display = (f === 'vsetky' || tr.dataset.state === f || (f === 'order' && tr.dataset.order === '1')) ? '' : 'none';
   });
 }));
+</script>
+<script>
+// poznámka k dielu v projekte – uloží sa po opustení poľa (alebo Ctrl+Enter)
+document.querySelectorAll('.pp-note-input').forEach((t) => {
+  const fit = () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 140) + 'px'; };
+  fit(); t.addEventListener('input', fit);
+  let saved = t.value;
+  const save = async () => {
+    if (t.value === saved) return;
+    const fd = new FormData(); fd.append('note', t.value); fd.append('_csrf', document.querySelector('meta[name="csrf"]').content);
+    t.classList.add('saving');
+    try {
+      const r = await fetch(t.dataset.post, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } });
+      if (!r.ok) throw new Error(r.status);
+      saved = t.value; t.classList.remove('saving'); t.classList.add('saved'); setTimeout(() => t.classList.remove('saved'), 1200);
+    } catch (e) { t.classList.remove('saving'); t.classList.add('err'); }
+  };
+  t.addEventListener('blur', save);
+  t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); t.blur(); } });
+});
 </script>
 {% endblock %}

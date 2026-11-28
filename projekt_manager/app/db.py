@@ -197,6 +197,8 @@ def _migrate(conn):
     user_cols = [r[1] for r in conn.execute("PRAGMA table_info(users)")]
     if "font_scale" not in user_cols:
         conn.execute("ALTER TABLE users ADD COLUMN font_scale INTEGER NOT NULL DEFAULT 100")
+    if "news_seen" not in user_cols:
+        conn.execute("ALTER TABLE users ADD COLUMN news_seen TEXT")      # ktorý oznam „Čo je nové“ už videl
     cols = [r[1] for r in conn.execute("PRAGMA table_info(projects)")]
     if "auto_progress" not in cols:
         conn.execute("ALTER TABLE projects ADD COLUMN auto_progress INTEGER NOT NULL DEFAULT 0")

@@ -1296,6 +1296,8 @@ def _settings_ctx(app):
         "server": _server_info(app),
         "sklad_on": sklad.enabled(cfg),
         "board_on": bool(_board_token()),
+        "news_cfg": {r["key"]: r["value"] for r in query(
+            "SELECT key, value FROM settings WHERE key IN ('news_text', 'news_version')")},
         "test_to": (query("SELECT value FROM settings WHERE key = 'test_mail_to'", one=True) or {"value": g.user["email"]})["value"],
         "user_emails": [u["email"] for u in active_users()],
     }
@@ -1503,3 +1505,40 @@ def feedback_image(fid):
     if data is None:
         abort(404)
     return current_app.response_class(data, mimetype=ctype, headers={"Cache-Control": "private, max-age=3600"})
+
+
+# --- Oznam „Čo je nové“ -----------------------------------------------------------
+
+def _set_setting(key, value):
+    execute("INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value))
+
+
+@bp.route("/admin/nastavenia/novinky", methods=["POST"])
+@admin_required
+def settings_news():
+    """Každý používateľ uvidí oznam raz – pri najbližšom otvorení aplikácie."""
+    old = query("SELECT value FROM settings WHERE key = 'news_text'", one=True)
+    text = request.form.get("news_text", "").replace("\r\n", "\n").strip()
+    _set_setting("news_text", text)
+    changed = text and (text != ((old["value"] if old else "") or "").strip() or request.form.get("again"))
+    if changed:
+        _set_setting("news_version", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    if not text:
+        flash("Oznam bol vypnutý.", "success")
+    elif changed:
+        flash("Oznam uložený – každý ho uvidí pri najbližšom otvorení aplikácie.", "success")
+    else:
+        flash("Oznam sa nezmenil – kto ho už videl, neuvidí ho znova (zaškrtnite „zobraziť znova všetkým“).", "warn")
+    return redirect(url_for("main.settings_page") + "#novinky")
+
+
+@bp.route("/novinky/videne", methods=["POST"])
+@login_required
+def news_seen():
+    row = query("SELECT value FROM settings WHERE key = 'news_version'", one=True)
+    execute("UPDATE users SET news_seen = ? WHERE id = ?", (row["value"] if row else "", g.user["id"]))
+    if request.headers.get("X-Requested-With"):
+        return ("", 204)
+    back = request.form.get("back", "")
+    return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("main.dashboard"))

@@ -250,6 +250,7 @@ def init_db(retries: int = 30):
     _add_column(db, "projects", "image", "VARCHAR(255)")
     _add_column(db, "projects", "start_date", "DATE")
     _add_column(db, "users", "email", "VARCHAR(200)")
+    _add_column(db, "users", "news_seen", "VARCHAR(40)")     # ktorý oznam „Čo je nové“ už videl
     _add_column(db, "racks", "location_id", "INTEGER")
     _add_column(db, "racks", "shelf_count", "INTEGER")
     _add_column(db, "parts", "location_id", "INTEGER")

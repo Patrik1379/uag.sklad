@@ -80,6 +80,16 @@ def create_app(config_class=Config):
             n /= 1024
         return f"{n:.1f} TB"
 
+    def _news(user):
+        """Oznam „Čo je nové“, ak ho používateľ ešte nevidel."""
+        if not user:
+            return None
+        from .db import query
+        rows = {r["key"]: r["value"] for r in query("SELECT key, value FROM settings WHERE key IN ('news_text', 'news_version')")}
+        if (rows.get("news_text") or "").strip() and user["news_seen"] != rows.get("news_version"):
+            return {"text": rows["news_text"], "version": rows.get("news_version")}
+        return None
+
     @app.context_processor
     def inject():
         from datetime import date
@@ -105,7 +115,7 @@ def create_app(config_class=Config):
             except Exception:  # noqa: BLE001 – pripomienky nesmú zhodiť stránku
                 app.logger.exception("Pripomienky sa nepodarilo načítať")
         return {"app_name": app.config["APP_NAME"], "current_user": user, "disk_alert": disk_alert,
-                "due_reminders": due_reminders, "my_reminders": my_reminders,
+                "due_reminders": due_reminders, "my_reminders": my_reminders, "news": _news(user),
                 "font_scale": scale if scale in FONT_SCALES else 100, "font_scales": FONT_SCALES,
                 "statuses": STATUSES, "today_str": date.today().strftime("%d.%m.%Y")}
 

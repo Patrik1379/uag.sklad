@@ -22,6 +22,8 @@ DEFAULTS = {
     "notify_project_extra": "",
     "mail_last_status": "",
     "api_key": "",                    # kľúč pre prepojenie s Projekt manažérom
+    "news_text": "",                  # oznam „Čo je nové“ – zobrazí sa každému raz po prihlásení
+    "news_version": "",               # zmení sa pri novom ozname → zobrazí sa znova
 }
 
 
