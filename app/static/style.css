@@ -101,6 +101,8 @@ textarea.pp-note-input.saved { border-color: var(--good); }
 textarea.pp-note-input.err { border-color: var(--bad); }
 td.part-note span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; line-height: 1.3; }
 .news-dialog { max-width: 34rem; }
+.news-img { display: block; max-width: 100%; max-height: 45vh; margin: 0 auto; border-radius: 8px; border: 1px solid var(--line); }
+.news-dialog { max-height: 90vh; overflow: auto; }
 .news-text { white-space: pre-line; line-height: 1.55; max-height: 60vh; overflow: auto; }
 .undo-bar { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
 input.ord-edit { width: 4rem !important; height: 1.6rem; padding: 0 0.3rem !important; text-align: right; display: inline-block; font-size: .88rem; vertical-align: baseline; }

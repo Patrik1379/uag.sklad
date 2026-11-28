@@ -57,6 +57,7 @@
   <div class="news-dialog card" role="dialog" aria-labelledby="news-title">
     <h2 id="news-title" style="margin:0 0 10px">📣 Čo je nové</h2>
     <div class="news-text">{{ news.text }}</div>
+    {% if news.image %}<a href="{{ url_for('main.project_image_file', name=news.image) }}" target="_blank" rel="noopener"><img class="news-img" src="{{ url_for('main.project_image_file', name=news.image) }}" alt="Obrázok k oznamu"></a>{% endif %}
     <form method="post" action="{{ url_for('main.news_seen') }}" id="news-form" style="display:flex;justify-content:flex-end;margin-top:14px">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ request.full_path }}">
       <button class="btn btn-primary">Rozumiem</button>

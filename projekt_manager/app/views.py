@@ -1297,7 +1297,7 @@ def _settings_ctx(app):
         "sklad_on": sklad.enabled(cfg),
         "board_on": bool(_board_token()),
         "news_cfg": {r["key"]: r["value"] for r in query(
-            "SELECT key, value FROM settings WHERE key IN ('news_text', 'news_version')")},
+            "SELECT key, value FROM settings WHERE key IN ('news_text', 'news_version', 'news_image')")},
         "test_to": (query("SELECT value FROM settings WHERE key = 'test_mail_to'", one=True) or {"value": g.user["email"]})["value"],
         "user_emails": [u["email"] for u in active_users()],
     }
@@ -1519,9 +1519,22 @@ def _set_setting(key, value):
 def settings_news():
     """Každý používateľ uvidí oznam raz – pri najbližšom otvorení aplikácie."""
     old = query("SELECT value FROM settings WHERE key = 'news_text'", one=True)
+    old_img = (query("SELECT value FROM settings WHERE key = 'news_image'", one=True) or {"value": ""})["value"]
     text = request.form.get("news_text", "").replace("\r\n", "\n").strip()
     _set_setting("news_text", text)
-    changed = text and (text != ((old["value"] if old else "") or "").strip() or request.form.get("again"))
+    image_changed = False
+    f = request.files.get("news_image")
+    if f and f.filename:
+        try:
+            _set_setting("news_image", images.save(f.stream))
+            images.delete(old_img)
+            image_changed = True
+        except Exception:  # noqa: BLE001
+            flash("Obrázok sa nepodarilo uložiť (podporované sú JPG, PNG, GIF, WEBP).", "error")
+    elif (request.form.get("remove_news_image") or not text) and old_img:
+        images.delete(old_img)
+        _set_setting("news_image", "")
+    changed = text and (text != ((old["value"] if old else "") or "").strip() or image_changed or request.form.get("again"))
     if changed:
         _set_setting("news_version", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
     if not text:

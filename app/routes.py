@@ -1661,7 +1661,20 @@ def settings_news():
     cfg = get_settings()
     text = request.form.get("news_text", "").replace("\r\n", "\n").strip()
     values = {"news_text": text}
-    if text and (text != cfg.get("news_text", "").strip() or request.form.get("again")):
+    image_changed = False
+    img = request.files.get("news_image")
+    if img and img.filename:
+        try:
+            values["news_image"] = save_image(img)
+            delete_image(cfg.get("news_image"))
+            image_changed = True
+        except Exception as exc:
+            flash(f"Obrázok sa nepodarilo uložiť: {exc}", "error")
+    elif request.form.get("remove_news_image") or not text:
+        if cfg.get("news_image"):
+            delete_image(cfg.get("news_image"))
+        values["news_image"] = ""
+    if text and (text != cfg.get("news_text", "").strip() or image_changed or request.form.get("again")):
         values["news_version"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     save_settings(values)
     if not text:

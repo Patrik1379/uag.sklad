@@ -5,11 +5,14 @@
   <div><h1>Nastavenia</h1><div class="muted">E-mailový server (SMTP) a automatické oznámenia</div></div>
 </div>
 
-<form method="post" action="{{ url_for('main.settings_news') }}" class="card" id="novinky" style="margin-bottom:1.2rem">
+{% from '_macros.html' import image_field %}
+<form method="post" action="{{ url_for('main.settings_news') }}" class="card" id="novinky" style="margin-bottom:1.2rem" enctype="multipart/form-data">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <h2>📣 Čo je nové – oznam pre používateľov</h2>
   <p class="small muted" style="margin-top:0">Napíšte, čo ste v aplikácii zmenili alebo pridali. Každý používateľ to uvidí <b>raz</b> v okne pri najbližšom otvorení aplikácie. Prázdne pole = oznam sa nezobrazuje.</p>
   <textarea name="news_text" rows="5" placeholder="Napr.:&#10;• V Dieloch projektu pribudol stĺpec Poznámka&#10;• Pri diele sa dá zadať, koľko kusov je už na stroji">{{ cfg.news_text }}</textarea>
+  <label style="margin-top:0.8rem">Obrázok k oznamu (nepovinné – napr. výrez obrazovky, aj Ctrl+V)</label>
+  {{ image_field(cfg.news_image or None, 'Obrázok k oznamu', name='news_image', remove_name='remove_news_image') }}
   <div class="form-actions" style="align-items:center">
     <button class="btn primary">Uložiť oznam</button>
     <label style="margin:0;font-weight:500;display:inline-flex;gap:0.4rem;align-items:center"><input type="checkbox" name="again" value="1" style="width:auto"> zobraziť znova všetkým (aj tým, čo ho už videli)</label>

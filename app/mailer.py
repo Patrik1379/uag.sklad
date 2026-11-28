@@ -24,6 +24,7 @@ DEFAULTS = {
     "api_key": "",                    # kľúč pre prepojenie s Projekt manažérom
     "news_text": "",                  # oznam „Čo je nové“ – zobrazí sa každému raz po prihlásení
     "news_version": "",               # zmení sa pri novom ozname → zobrazí sa znova
+    "news_image": "",                 # voliteľný obrázok k oznamu (súbor v uploads)
 }
 
 

@@ -85,9 +85,10 @@ def create_app(config_class=Config):
         if not user:
             return None
         from .db import query
-        rows = {r["key"]: r["value"] for r in query("SELECT key, value FROM settings WHERE key IN ('news_text', 'news_version')")}
+        rows = {r["key"]: r["value"] for r in query(
+            "SELECT key, value FROM settings WHERE key IN ('news_text', 'news_version', 'news_image')")}
         if (rows.get("news_text") or "").strip() and user["news_seen"] != rows.get("news_version"):
-            return {"text": rows["news_text"], "version": rows.get("news_version")}
+            return {"text": rows["news_text"], "version": rows.get("news_version"), "image": rows.get("news_image")}
         return None
 
     @app.context_processor

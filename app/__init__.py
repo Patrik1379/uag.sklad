@@ -113,7 +113,7 @@ def create_app():
             from .mailer import get_settings
             cfg = get_settings()
             if cfg.get("news_text", "").strip() and user.get("news_seen") != cfg.get("news_version"):
-                news = {"text": cfg["news_text"], "version": cfg["news_version"]}
+                news = {"text": cfg["news_text"], "version": cfg["news_version"], "image": cfg.get("news_image")}
         return {"current_user": user, "new_feedback": new_feedback, "disk_alert": disk_alert, "news": news}
 
     return app
