@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import thumb %}
+{% block title %}Duplicitné karty{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="small muted"><a href="{{ url_for('main.parts') }}">Skladové karty</a> /</div>
+    <h1>Možné duplicitné karty</h1>
+    <div class="muted">Karty s rovnakým objednávacím číslom (aj inak zapísaným – medzery, pomlčky, DIN/ISO tvar) alebo rovnakým EAN.</div></div>
+</div>
+{% for g in groups %}
+<form class="card" method="post" style="margin-bottom:1.2rem" onsubmit="return confirm('Zlúčiť označené karty do vybranej? Ostatné karty sa zmažú, ich príjmy a projekty prejdú na ponechanú kartu.')">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="table-wrap">
+  <table class="data">
+    <thead><tr><th title="Táto karta zostane">Ponechať</th><th title="Zlúčiť do ponechanej karty">Zlúčiť</th><th></th><th>Označenie</th><th>Objednávacie číslo</th><th>EAN</th><th>Názov</th><th>Výrobca / dodávateľ</th><th class="num">Na sklade</th><th class="num">V projektoch</th></tr></thead>
+    <tbody>
+    {% for p in g %}
+      <tr>
+        <td class="chk"><input type="radio" name="keep" value="{{ p.id }}" {{ 'checked' if loop.first }} aria-label="Ponechať {{ p.code }}"></td>
+        <td class="chk"><input type="checkbox" name="ids" value="{{ p.id }}" checked aria-label="Zlúčiť {{ p.code }}"></td>
+        <td style="width:3.6rem">{{ thumb(p.image, p.name) }}</td>
+        <td class="mono"><a href="{{ url_for('main.part_detail', part_id=p.id) }}" target="_blank"><b>{{ p.code }}</b></a></td>
+        <td class="mono">{{ p.order_code or '' }}</td>
+        <td class="mono small">{{ p.ean or '' }}</td>
+        <td>{{ p.name }}</td>
+        <td class="small">{{ p.manufacturer or '' }}{% if p.supplier %}<div class="muted">{{ p.supplier }}</div>{% endif %}</td>
+        <td class="num">{{ p.stock }}</td>
+        <td class="num">{{ p.projects }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="form-actions"><button class="btn primary">Zlúčiť do vybranej karty</button>
+    <span class="small muted">Prázdne údaje ponechanej karty (EAN, výrobca, umiestnenie, obrázok…) sa doplnia z ostatných. Ak nejde o ten istý diel, odškrtnite ho v stĺpci „Zlúčiť“.</span></div>
+</form>
+{% else %}
+<div class="card empty">Žiadne duplicitné karty sa nenašli.</div>
+{% endfor %}
+{% endblock %}

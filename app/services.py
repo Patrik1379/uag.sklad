@@ -401,21 +401,160 @@ class _BytesUpload:
         self.stream = io.BytesIO(data)
 
 
+# --- Hľadanie existujúcej karty (aby sa karty neduplikovali) -----------------------
+
+def oc_key(value):
+    """Porovnávací tvar objednávacieho čísla: bez medzier, pomlčiek, bodiek… a veľkými písmenami
+    („6ES7 214-1AG40-0XB0“ = „6es72141ag400xb0“)."""
+    import re
+    return re.sub(r"[\s\-_.,/]+", "", (value or "")).upper()
+
+
+def _oc_keys(value):
+    """Kľúče pre jedno objednávacie číslo: celé + jednotlivé časti oddelené „ / “ (napr. DIN aj ISO tvar)."""
+    import re
+    value = value or ""
+    keys = {oc_key(value)} if oc_key(value) else set()
+    if " / " in value:
+        for seg in value.split(" / "):
+            k = oc_key(seg)
+            if len(k) >= 4 and re.search(r"\d", k):    # „SCHNORR“ a pod. samostatne nehľadáme
+                keys.add(k)
+    return keys
+
+
+def _oc_index():
+    from flask import g
+    if getattr(g, "_oc_index", None) is None:
+        idx = {}
+        for p in get_db().query("SELECT id, code, order_code, ean, name, manufacturer, supplier FROM parts "
+                                "WHERE order_code IS NOT NULL AND order_code <> ''"):
+            for k in _oc_keys(p["order_code"]):
+                idx.setdefault(k, []).append(p)
+        g._oc_index = idx
+    return g._oc_index
+
+
+def _oc_index_reset():
+    from flask import g
+    g._oc_index = None
+
+
+def find_part_duplicates(order_code=None, ean=None, name="", exclude_id=None):
+    """Existujúce karty s rovnakým objednávacím číslom (aj inak zapísaným) alebo EAN."""
+    from .norms import order_code_with_norms
+    found = {}
+    if order_code:
+        idx = _oc_index()
+        for oc in {order_code, order_code_with_norms(order_code, name) or order_code}:
+            for k in _oc_keys(oc):
+                for p in idx.get(k, []):
+                    found[p["id"]] = p
+    if ean:
+        for p in get_db().query("SELECT id, code, order_code, ean, name, manufacturer, supplier FROM parts WHERE ean = ?",
+                                (ean,)):
+            found[p["id"]] = p
+    found.pop(exclude_id, None)
+    return sorted(found.values(), key=lambda p: p["id"])
+
+
+def duplicate_groups():
+    """Skupiny kariet, ktoré majú rovnaké objednávacie číslo (porovnané bez medzier/pomlčiek) alebo EAN."""
+    db = get_db()
+    parts = db.query("SELECT id, code, order_code, ean, name, manufacturer, supplier, image FROM parts ORDER BY id")
+    parent = {p["id"]: p["id"] for p in parts}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    by_key = {}
+    for p in parts:
+        keys = {("oc", k) for k in _oc_keys(p["order_code"])}
+        if p["ean"]:
+            keys.add(("ean", p["ean"]))
+        for k in keys:
+            by_key.setdefault(k, []).append(p["id"])
+    for ids in by_key.values():
+        for i in ids[1:]:
+            parent[find(i)] = find(ids[0])
+    groups = {}
+    for p in parts:
+        groups.setdefault(find(p["id"]), []).append(p)
+    out = [g for g in groups.values() if len(g) > 1]
+    stock = {r["part_id"]: int(r["qty"] or 0) for r in db.query("SELECT part_id, SUM(qty) AS qty FROM receipts GROUP BY part_id")}
+    used = {r["part_id"]: int(r["n"]) for r in db.query("SELECT part_id, COUNT(*) AS n FROM project_parts GROUP BY part_id")}
+    for g in out:
+        for p in g:
+            p["stock"], p["projects"] = stock.get(p["id"], 0), used.get(p["id"], 0)
+    return out
+
+
+def merge_parts(keep_id, other_ids):
+    """Zlúči karty do jednej: príjmy a projekty prejdú na ponechanú kartu, prázdne údaje sa doplnia."""
+    db = get_db()
+    keep = db.query("SELECT * FROM parts WHERE id = ?", (keep_id,), one=True)
+    if not keep:
+        return 0
+    n = 0
+    for oid in other_ids:
+        if oid == keep_id:
+            continue
+        other = db.query("SELECT * FROM parts WHERE id = ?", (oid,), one=True)
+        if not other:
+            continue
+        # prázdne polia ponechanej karty doplníme z rušenej
+        fill = {c: other[c] for c in ("order_code", "ean", "manufacturer", "supplier", "category", "location", "shelf",
+                                       "params", "image", "location_id", "rack_id", "min_stock")
+                if not keep.get(c) and other.get(c)}
+        if keep.get("note") and other.get("note") and other["note"] not in keep["note"]:
+            fill["note"] = keep["note"] + "\n" + other["note"]
+        elif not keep.get("note") and other.get("note"):
+            fill["note"] = other["note"]
+        fill["qty_ordered_free"] = int(keep.get("qty_ordered_free") or 0) + int(other.get("qty_ordered_free") or 0)
+        if fill:
+            db.execute(f"UPDATE parts SET {', '.join(c + ' = ?' for c in fill)} WHERE id = ?", list(fill.values()) + [keep_id])
+            keep.update(fill)
+        db.execute("UPDATE receipts SET part_id = ? WHERE part_id = ?", (keep_id, oid))
+        for pp in db.query("SELECT * FROM project_parts WHERE part_id = ?", (oid,)):
+            ex = db.query("SELECT * FROM project_parts WHERE project_id = ? AND part_id = ?", (pp["project_id"], keep_id), one=True)
+            if ex:      # oba diely v tom istom projekte → jeden riadok so sčítanými množstvami
+                note = "; ".join(x for x in (ex["note"], pp["note"]) if x) or None
+                db.execute("""UPDATE project_parts SET qty_required = ?, qty_ordered = ?, integrated_qty = ?,
+                              integrated = ?, note = ? WHERE id = ?""",
+                           (ex["qty_required"] + pp["qty_required"], (ex["qty_ordered"] or 0) + (pp["qty_ordered"] or 0),
+                            (ex["integrated_qty"] or 0) + (pp["integrated_qty"] or 0),
+                            1 if ex["integrated"] and pp["integrated"] else 0, note, ex["id"]))
+                db.execute("DELETE FROM project_parts WHERE id = ?", (pp["id"],))
+            else:
+                db.execute("UPDATE project_parts SET part_id = ? WHERE id = ?", (keep_id, pp["id"]))
+        db.execute("DELETE FROM parts WHERE id = ?", (oid,))
+        if other.get("image") and other["image"] != keep.get("image"):
+            delete_image(other["image"])
+        n += 1
+    db.commit()
+    _oc_index_reset()
+    return n
+
+
 def import_bom_items(project_id, items):
     """Vloží položky kusovníka do projektu. Chýbajúce skladové karty vytvorí, náhľady doplní."""
     db = get_db()
-    stats = {"linked": 0, "created": 0, "images": 0}
+    stats = {"linked": 0, "created": 0, "images": 0, "matched": 0}
+    seen = {}            # part_id → project_parts.id pridané v tomto importe (rovnaký diel viackrát → sčítať)
+    _oc_index_reset()
     for it in items:
         part = None
         if it["code"]:
             part = db.query("SELECT * FROM parts WHERE LOWER(code) = LOWER(?)", (it["code"],), one=True)
-        if not part and it["order_code"]:
-            from .norms import order_code_with_norms
-            # hľadá sa podľa čísla z kusovníka aj podľa zjednoteného tvaru („DIN … / ISO …“, „… / SCHNORR“)
-            for oc in dict.fromkeys([it["order_code"], order_code_with_norms(it["order_code"], it["name"])]):
-                part = part or db.query("SELECT * FROM parts WHERE LOWER(order_code) = LOWER(?)", (oc,), one=True)
-        if not part and it.get("ean"):
-            part = db.query("SELECT * FROM parts WHERE ean = ?", (it["ean"],), one=True)
+        if not part and (it["order_code"] or it.get("ean")):
+            # existujúca karta podľa objednávacieho čísla (aj inak zapísaného – medzery, pomlčky, DIN/ISO tvar) alebo EAN
+            dups = find_part_duplicates(it["order_code"], it.get("ean"), it["name"])
+            if dups:
+                part = db.query("SELECT * FROM parts WHERE id = ?", (dups[0]["id"],), one=True)
+                stats["matched"] += 1
         image = None
         if it.get("image") and (not part or not part.get("image")):
             try:
@@ -434,6 +573,7 @@ def import_bom_items(project_id, items):
                  it["manufacturer"] or None, it["supplier"] or None, it.get("category") or None,
                  it.get("params") or None, image))
             stats["created"] += 1
+            _oc_index_reset()
         else:
             part_id = part["id"]
             if image:
@@ -442,15 +582,23 @@ def import_bom_items(project_id, items):
                 db.execute("UPDATE parts SET ean = ? WHERE id = ?", (it["ean"], part_id))
         if it["qty"] <= 0:
             continue
+        note = it.get("pp_note") or None
+        if part_id in seen:      # ten istý diel (inak zapísaný) v kusovníku znova → pripočítať množstvo
+            cur = db.query("SELECT note FROM project_parts WHERE id = ?", (seen[part_id],), one=True)
+            merged = "; ".join(x for x in (cur["note"] if cur else None, note) if x) or None
+            db.execute("UPDATE project_parts SET qty_required = qty_required + ?, note = ? WHERE id = ?",
+                       (it["qty"], merged, seen[part_id]))
+            continue
         ex = db.query("SELECT id FROM project_parts WHERE project_id = ? AND part_id = ?",
                       (project_id, part_id), one=True)
-        note = it.get("pp_note") or None
         if ex:
             db.execute("UPDATE project_parts SET qty_required = ?, note = COALESCE(?, note) WHERE id = ?",
                        (it["qty"], note, ex["id"]))
+            seen[part_id] = ex["id"]
         else:
-            db.execute("INSERT INTO project_parts (project_id, part_id, qty_required, note) VALUES (?, ?, ?, ?)",
-                       (project_id, part_id, it["qty"], note))
+            seen[part_id] = db.execute(
+                "INSERT INTO project_parts (project_id, part_id, qty_required, note) VALUES (?, ?, ?, ?) RETURNING id",
+                (project_id, part_id, it["qty"], note))
         stats["linked"] += 1
     return stats
 

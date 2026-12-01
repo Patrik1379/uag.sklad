@@ -11,7 +11,7 @@ from .db import get_db
 from .services import (location_label, location_parts, locations_map, racks_map, delete_image, demand_for_part, enrich, free_stock,
                        free_stock_map, next_part_code, project_lines,
                        projects_with_stats, read_bom, scan_variants, normalize_ean, looks_like_ean, ean_valid, decode_barcodes, import_bom_items, parse_eplan_xml, eplan_items, save_image, search_parts, summarize,
-                       LINES_SQL, consume_ordered, to_order_list)
+                       LINES_SQL, consume_ordered, to_order_list, find_part_duplicates, duplicate_groups, merge_parts)
 
 bp = Blueprint("main", __name__)
 
@@ -915,6 +915,7 @@ def project_import(pid):
     st = import_bom_items(pid, bom["items"])
     db.commit()
     flash(f"Import hotový: {st['linked']} položiek v projekte, {st['created']} nových skladových kariet"
+          + (f", {st['matched']} priradených k existujúcim kartám" if st["matched"] else "")
           + (f", {st['images']} obrázkov" if st["images"] else "") + ".", "ok")
     return redirect(url_for("main.project_detail", pid=pid))
 
@@ -961,6 +962,7 @@ def project_import_new():
         _notify_project(pid)
     flash(("Vytvorený projekt" if note_new else "Kusovník pridaný do existujúceho projektu")
           + f" „{name}“ (zákazka {order_no}): {st['linked']} položiek, {st['created']} nových skladových kariet"
+          + (f", {st['matched']} priradených k existujúcim kartám" if st["matched"] else "")
           + (f", {st['images']} obrázkov" if st["images"] else "") + ".", "ok")
     return redirect(url_for("main.project_detail", pid=pid))
 
@@ -1042,7 +1044,8 @@ def eplan_preview(token):
         os.remove(path)
         if project is None and created_new:
             _notify_project(pid)
-        flash(f"EPLAN import hotový: {st['linked']} položiek v projekte, {st['created']} nových skladových kariet.", "ok")
+        flash(f"EPLAN import hotový: {st['linked']} položiek v projekte, {st['created']} nových skladových kariet"
+              + (f", {st['matched']} priradených k existujúcim kartám" if st["matched"] else "") + ".", "ok")
         return redirect(url_for("main.project_detail", pid=pid))
     # predvolene započítame všetky časti; '&…' (dokumentačné stránky) označíme upozornením
     return render_template("eplan_preview.html", p=parsed, token=token, project=project)
@@ -1382,6 +1385,13 @@ def part_new():
         if db.scalar("SELECT COUNT(*) FROM parts WHERE LOWER(code) = LOWER(?)", (data["code"],)):
             flash(f"Označenie {data['code']} už existuje – musí byť unikátne.", "error")
             return render_template("part_form.html", part=data, projects=projects)
+        if not request.form.get("force"):
+            dups = find_part_duplicates(data["order_code"], data["ean"], data["name"])
+            if dups:     # karta s rovnakým objednávacím číslom / EAN už existuje → spýtame sa
+                return render_template("part_form.html", part=data, projects=projects, dups=dups,
+                                       preset_project=to_int(request.form.get("project_id"), None),
+                                       project_qty=max(to_int(request.form.get("project_qty"), 1), 1),
+                                       back=request.form.get("back", ""))
         img = request.files.get("image")
         if img and img.filename:
             try:
@@ -1432,6 +1442,25 @@ def part_detail(part_id):
     return render_template("part_detail.html", part=part, lines=lines, history=history)
 
 
+@bp.route("/diely/duplicity", methods=["GET", "POST"])
+@admin_required
+def part_duplicates():
+    """Karty s rovnakým objednávacím číslom / EAN – zlúčenie do jednej."""
+    if request.method == "POST":
+        keep = to_int(request.form.get("keep"), None)
+        ids = [to_int(x, None) for x in request.form.getlist("ids")]
+        ids = [i for i in ids if i and i != keep]
+        if not keep or not ids:
+            flash("Vyberte, ktorá karta má zostať.", "error")
+        else:
+            code = get_db().scalar("SELECT code FROM parts WHERE id = ?", (keep,))
+            n = merge_parts(keep, ids)
+            flash(f"Zlúčené: {n} {'karta' if n == 1 else 'karty' if n < 5 else 'kariet'} → {code}. "
+                  "Príjmy aj projekty prešli na túto kartu.", "ok")
+        return redirect(url_for("main.part_duplicates"))
+    return render_template("part_duplicates.html", groups=duplicate_groups())
+
+
 @bp.route("/diely/<int:part_id>/upravit", methods=["GET", "POST"])
 @login_required
 def part_edit(part_id):
@@ -1464,6 +1493,10 @@ def part_edit(part_id):
                    [data[c] for c in cols] + [part_id])
         db.commit()
         flash("Skladová karta bola uložená.", "ok")
+        dups = find_part_duplicates(data["order_code"], data["ean"], data["name"], exclude_id=part_id)
+        if dups:
+            flash("Pozor – rovnaké objednávacie číslo alebo EAN má aj karta "
+                  + ", ".join(f"{d['code']} ({d['name']})" for d in dups[:5]) + ". Ak ide o ten istý diel, karty zlúčte.", "warn")
         return redirect(url_for("main.part_detail", part_id=part_id))
     return render_template("part_form.html", part=part, projects=[])
 

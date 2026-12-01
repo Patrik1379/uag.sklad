@@ -3,6 +3,31 @@
 {% block title %}{{ 'Upraviť kartu' if part.id else 'Nová skladová karta' }}{% endblock %}
 {% block content %}
 <div class="page-head"><h1>{{ 'Upraviť skladovú kartu ' ~ part.code if part.id else 'Nová skladová karta' }}</h1></div>
+{% if dups %}
+<div class="card dup-warn" style="max-width:60rem;margin-bottom:1.2rem">
+  <h2 style="margin-bottom:0.4rem">⚠ Takýto diel už v sklade je</h2>
+  <p class="small" style="margin-top:0">Rovnaké objednávacie číslo{{ ' alebo EAN' if part.ean }} má {{ 'táto karta' if dups|length == 1 else 'tieto karty' }}. Aby karty neboli duplicitné, použite radšej existujúcu:</p>
+  {% for d in dups %}
+  <div class="dup-row">
+    <div><a href="{{ url_for('main.part_detail', part_id=d.id) }}" target="_blank"><b class="mono">{{ d.code }}</b></a> – {{ d.name }}
+      <div class="small muted mono">{{ d.order_code or '' }}{% if d.ean %} · EAN {{ d.ean }}{% endif %}{% if d.manufacturer %} · {{ d.manufacturer }}{% endif %}</div></div>
+    <div class="actions">
+      {% if preset_project %}
+      <form method="post" action="{{ url_for('main.project_add_part', pid=preset_project) }}" class="inline-form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="part" value="{{ d.code }}"><input type="hidden" name="qty" value="{{ project_qty or 1 }}">
+        <button class="btn sm primary">Použiť túto kartu v projekte ({{ project_qty or 1 }} ks)</button>
+      </form>
+      {% elif back == 'prijem' %}
+      <a class="btn sm primary" href="{{ url_for('main.receive', diel=d.id) }}">Naskladniť na túto kartu</a>
+      {% else %}
+      <a class="btn sm primary" href="{{ url_for('main.part_detail', part_id=d.id) }}">Otvoriť túto kartu</a>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+  <p class="small muted" style="margin-bottom:0">Ak ide naozaj o iný diel, skontrolujte údaje nižšie a kliknite „Aj tak vytvoriť novú kartu“. Obrázok treba po kontrole vybrať znova.</p>
+</div>
+{% endif %}
 <form class="card" method="post" enctype="multipart/form-data" style="max-width:60rem">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
@@ -70,11 +95,12 @@
       <select name="project_id"><option value="">—</option>
         {% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if preset_project == p.id }}>{{ p.name }} ({{ p.order_no }})</option>{% endfor %}
       </select></div>
-    <div><label>Potrebné množstvo v projekte</label><input type="number" name="project_qty" min="1" value="1"></div>
+    <div><label>Potrebné množstvo v projekte</label><input type="number" name="project_qty" min="1" value="{{ project_qty or 1 }}"></div>
     {% endif %}
   </div>
   <div class="form-actions">
-    <button class="btn primary">Uložiť</button>
+    {% if dups %}<button class="btn" name="force" value="1">Aj tak vytvoriť novú kartu</button>
+    {% else %}<button class="btn primary">Uložiť</button>{% endif %}
     <a class="btn" href="{{ url_for('main.part_detail', part_id=part.id) if part.id else url_for('main.parts') }}">Zrušiť</a>
   </div>
 </form>

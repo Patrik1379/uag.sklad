@@ -104,6 +104,8 @@ td.part-note span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-ori
 .news-img { display: block; max-width: 100%; max-height: 45vh; margin: 0 auto; border-radius: 8px; border: 1px solid var(--line); }
 .news-dialog { max-height: 90vh; overflow: auto; }
 .news-text { white-space: pre-line; line-height: 1.55; max-height: 60vh; overflow: auto; }
+.dup-warn { border-color: var(--warn); background: var(--warn-bg); }
+.dup-row { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; flex-wrap: wrap; padding: 0.6rem 0; border-top: 1px solid var(--line); }
 .undo-bar { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
 input.ord-edit { width: 4rem !important; height: 1.6rem; padding: 0 0.3rem !important; text-align: right; display: inline-block; font-size: .88rem; vertical-align: baseline; }
 input.extra-input { width: 5.5rem !important; text-align: right; padding: 0.333rem 0.467rem; }

@@ -10,6 +10,7 @@
       {% if rack %}<input type="hidden" name="regal" value="{{ rack.id }}">{% endif %}{% if loc %}<input type="hidden" name="lokacia" value="{{ loc.id }}">{% endif %}
       <label style="margin:0;font-weight:500;white-space:nowrap"><input type="checkbox" name="volne" value="1" {{ 'checked' if only_free }} onchange="this.form.submit()"> len voľný sklad</label>
       <button class="btn">Hľadať</button></form>
+    {% if current_user.role == 'admin' %}<a class="btn" href="{{ url_for('main.part_duplicates') }}" title="Karty s rovnakým objednávacím číslom alebo EAN">Duplicity</a>{% endif %}
     <a class="btn primary" href="{{ url_for('main.part_new') }}">+ Nová karta</a>
   </div>
 </div>
