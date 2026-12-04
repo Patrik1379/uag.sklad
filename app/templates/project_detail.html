@@ -56,7 +56,7 @@
     <button type="button" class="btn-link small" id="bulk-clear">zrušiť výber</button>
   </form>
   {% endif %}
-  <div class="table-wrap">
+  <div class="table-wrap lines-wrap">
   <table class="data" id="lines">
     <thead><tr><th class="chk"><input type="checkbox" id="chk-all" title="Označiť všetky zobrazené"></th><th></th><th>Označenie / obj. číslo</th><th>Poznámka</th><th>Názov</th><th>Umiestnenie</th><th class="num">Potrebné</th><th class="num">Naskladnené</th><th class="num">Chýba</th><th class="num" title="Objednané a ešte nedodané kusy – príjem do projektu ich automaticky odpočíta">Objednané</th><th class="num">Objednať</th><th>Stav</th><th></th></tr></thead>
     <tbody>
@@ -196,7 +196,11 @@
   const bar = document.getElementById('bulk-int'); if (!bar) return;
   const all = document.getElementById('chk-all'), count = document.getElementById('bulk-count');
   const boxes = () => Array.from(document.querySelectorAll('.line-chk'));
-  const update = () => { const n = boxes().filter(b => b.checked).length; count.textContent = n; bar.hidden = n === 0; };
+  const update = () => {
+    const n = boxes().filter(b => b.checked).length; count.textContent = n; bar.hidden = n === 0;
+    // hlavička tabuľky sa pri rolovaní zastaví pod lištou s hromadnými akciami
+    document.documentElement.style.setProperty('--lines-top', n ? bar.offsetHeight + 'px' : '0px');
+  };
   boxes().forEach(b => b.addEventListener('change', update));
   document.getElementById('bulk-clear').addEventListener('click', () => { boxes().forEach(b => b.checked = false); all.checked = false; update(); });
   all.addEventListener('change', () => {
