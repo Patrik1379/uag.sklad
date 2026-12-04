@@ -883,8 +883,9 @@ def project_line_integrated_qty(pid, pp_id):
 def project_line_update(pid, pp_id):
     db = get_db()
     if request.form.get("action") == "remove":
-        db.execute("DELETE FROM project_parts WHERE id = ? AND project_id = ?", (pp_id, pid))
-        flash("Položka bola odobratá z projektu.", "ok")
+        moved = _remove_project_lines(pid, [pp_id])
+        flash("Položka bola odobratá z projektu."
+              + (f" Naskladnené kusy ({moved} ks) sa presunuli do voľného skladu." if moved else ""), "ok")
     else:
         qty = to_int(request.form.get("qty"), -1)
         if qty < 1:
@@ -893,6 +894,43 @@ def project_line_update(pid, pp_id):
             db.execute("UPDATE project_parts SET qty_required = ? WHERE id = ? AND project_id = ?", (qty, pp_id, pid))
             flash("Množstvo bolo upravené.", "ok")
     db.commit()
+    return redirect(url_for("main.project_detail", pid=pid))
+
+
+def _remove_project_lines(pid, pp_ids):
+    """Odoberie riadky kusovníka; kusy, ktoré už boli pre projekt naskladnené, presunie do voľného skladu.
+    Vracia počet presunutých kusov."""
+    db = get_db()
+    project = db.query("SELECT name FROM projects WHERE id = ?", (pid,), one=True) or abort(404)
+    uid = current_user()["id"]
+    moved = 0
+    for l in project_lines(pid):
+        if l["pp_id"] not in pp_ids:
+            continue
+        if l["received"] > 0:
+            db.execute("INSERT INTO receipts (part_id, project_id, qty, user_id, note) VALUES (?, ?, ?, ?, ?)",
+                       (l["part_id"], pid, -l["received"], uid, "Diel odobratý z projektu – presun do voľného skladu"))
+            db.execute("INSERT INTO receipts (part_id, project_id, qty, user_id, note) VALUES (?, NULL, ?, ?, ?)",
+                       (l["part_id"], l["received"], uid, f"Diel odobratý z projektu {project['name']}"))
+            moved += l["received"]
+        db.execute("DELETE FROM project_parts WHERE id = ? AND project_id = ?", (l["pp_id"], pid))
+    db.commit()
+    return moved
+
+
+@bp.route("/projekty/<int:pid>/diely/odobrat", methods=["POST"])
+@admin_required
+def project_lines_remove(pid):
+    """Hromadne odoberie označené diely z projektu."""
+    ids = {to_int(x, None) for x in request.form.getlist("pp_id")} - {None}
+    if not ids:
+        flash("Označte aspoň jeden diel.", "error")
+        return redirect(url_for("main.project_detail", pid=pid))
+    moved = _remove_project_lines(pid, ids)
+    n = len(ids)
+    what = "položka bola odobratá" if n == 1 else "položky boli odobraté" if n < 5 else "položiek bolo odobratých"
+    flash(f"{n} {what} z projektu."
+          + (f" Naskladnené kusy ({moved} ks) sa presunuli do voľného skladu." if moved else ""), "ok")
     return redirect(url_for("main.project_detail", pid=pid))
 
 

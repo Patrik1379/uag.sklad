@@ -50,6 +50,9 @@
     <button class="btn sm primary" name="action" value="on">⚙ Označiť ako zaintegrované na stroji</button>
     <button class="btn sm" name="action" value="off" title="Označené diely už nebudú vedené ako zaintegrované na stroji – znova budú čakať na naskladnenie">Zrušiť „na stroji“</button>
     <button class="btn sm" formaction="{{ url_for('main.project_lines_order', pid=project.id) }}" title="Všetky chýbajúce a ešte neobjednané kusy označených dielov sa zapíšu ako objednané">🛒 Označiť ako objednané</button>
+    {% if is_admin %}<button class="btn sm danger" formaction="{{ url_for('main.project_lines_remove', pid=project.id) }}"
+        onclick="return confirm('Odobrať ' + document.getElementById('bulk-count').textContent + ' označených dielov z projektu?\nSkladové karty zostanú, už naskladnené kusy sa presunú do voľného skladu.')"
+        title="Označené diely sa odoberú z tohto projektu (skladové karty zostanú)">🗑 Odobrať z projektu</button>{% endif %}
     <button type="button" class="btn-link small" id="bulk-clear">zrušiť výber</button>
   </form>
   {% endif %}
