@@ -567,11 +567,11 @@ def import_bom_items(project_id, items):
             code = it["code"] or next_part_code()
             it["order_code"] = order_code_with_norms(it["order_code"], it["name"])
             part_id = db.execute(
-                """INSERT INTO parts (code, order_code, ean, name, manufacturer, supplier, category, params, image)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+                """INSERT INTO parts (code, order_code, ean, name, manufacturer, supplier, category, params, image, unit)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
                 (code, it["order_code"] or None, it.get("ean") or None, it["name"] or it["order_code"] or code,
                  it["manufacturer"] or None, it["supplier"] or None, it.get("category") or None,
-                 it.get("params") or None, image))
+                 it.get("params") or None, image, it.get("unit") or "ks"))
             stats["created"] += 1
             _oc_index_reset()
         else:
@@ -580,6 +580,10 @@ def import_bom_items(project_id, items):
                 db.execute("UPDATE parts SET image = ? WHERE id = ?", (image, part_id))
             if it.get("ean") and not part.get("ean"):
                 db.execute("UPDATE parts SET ean = ? WHERE id = ?", (it["ean"], part_id))
+            # kábel na metre: karta s jednotkou „ks“, na ktorú ešte nič neprišlo → prepneme na „m“
+            if it.get("unit") and (part.get("unit") or "ks") != it["unit"] and \
+                    not db.scalar("SELECT COUNT(*) FROM receipts WHERE part_id = ?", (part_id,)):
+                db.execute("UPDATE parts SET unit = ? WHERE id = ?", (it["unit"], part_id))
         if it["qty"] <= 0:
             continue
         note = it.get("pp_note") or None
@@ -767,6 +771,30 @@ def _eplan_text(value, prefer=("sk_SK", "cs_CZ", "en_US", "de_DE")):
     return next(iter(texts.values()), "")
 
 
+def _eplan_length_m(part):
+    """Dĺžka kábla v metroch z EPLAN (P_ARTICLE_PARTIAL_LENGTH „6 m“, „500 mm“…); 0 ak nie je."""
+    import re
+    txt = (part.get("P_ARTICLE_PARTIAL_LENGTH_FULL") or part.get("P_ARTICLE_PARTIAL_LENGTH") or "").strip()
+    m = re.match(r"^\s*([\d.,]+)\s*([a-zA-Zµ]*)", txt)
+    if not m:
+        val = part.get("P_ARTICLE_PARTIAL_LENGTH_VALUE")
+        try:
+            return float(val) if val else 0.0      # bez jednotky – predpokladáme metre
+        except ValueError:
+            return 0.0
+    try:
+        num = float(m.group(1).replace(",", "."))
+    except ValueError:
+        return 0.0
+    unit = m.group(2).lower()
+    factor = {"mm": 0.001, "cm": 0.01, "dm": 0.1, "km": 1000.0}.get(unit, 1.0)
+    return round(num * factor, 3)
+
+
+def _fmt_m(v):
+    return (f"{v:.3f}".rstrip("0").rstrip(".") or "0").replace(".", ",") + " m"
+
+
 def parse_eplan_xml(stream):
     """Načíta EPLAN export zoznamu dielov (XML <partsList><device><part …/>).
 
@@ -806,9 +834,6 @@ def parse_eplan_xml(stream):
             if part.get("P_ARTICLE_ORDERNR"):
                 params.append("Obj. č. (EPLAN): " + part.get("P_ARTICLE_ORDERNR"))
             params.append("EPLAN artikel: " + pn)
-            length = part.get("P_ARTICLE_PARTIAL_LENGTH_FULL")
-            if length and length not in ("0", "0 m"):
-                params.append("Dĺžka: " + length)
             note = _eplan_text(part.get("P_ARTICLE_NOTE"))
             if note:
                 params.append(note[:400])
@@ -820,20 +845,45 @@ def parse_eplan_xml(stream):
                 "supplier": part.get("P_ARTICLE_SUPPLIER") or "",
                 "params": "\n".join(params),
                 "category": "Elektro",
-                "counts": {}, "tags": {},
+                "counts": {}, "tags": {}, "inst": {},
             }
-        a["counts"][struct] = a["counts"].get(struct, 0) + count
         tag = (part.get("P_FUNC_DEVICETAG_FULLNAME") or "").strip()
+        length = _eplan_length_m(part)
+        # jednotlivé kusy (napr. kábel 1W5 nakreslený na dvoch stránkach je stále jeden kábel)
+        key = tag or part.get("P_PROPUSER_DBOBJECTID") or str(len(a["inst"].get(struct, {})))
+        inst = a["inst"].setdefault(struct, {})
+        inst[key] = max(inst.get(key, 0.0), length)
+        if length > 0:
+            a["cable"] = True
+        a["counts"][struct] = a["counts"].get(struct, 0) + count
         if tag:
             a["tags"].setdefault(struct, [])
             if tag not in a["tags"][struct]:
                 a["tags"][struct].append(tag)
+    for a in articles.values():
+        if a.get("cable"):
+            # káble: kusy = rôzne káble (podľa označenia), metre = súčet ich dĺžok
+            a["counts"] = {s: len(v) for s, v in a["inst"].items()}
+            a["meters"] = {s: round(sum(v.values()), 3) for s, v in a["inst"].items()}
+            a["lengths"] = {s: {t: l for t, l in v.items() if l > 0} for s, v in a["inst"].items()}
+            # kábel na metre (HELU…) vs. hotový kábel s dĺžkou v type (Festo NEBA-…-2.5-…) → na kusy
+            import re
+            typ = " ".join(l[4:] for l in a["params"].splitlines() if l.startswith("Typ: ")).lower()
+            tokens = set(re.split(r"[^0-9a-z.,]+", typ.replace(",", ".")))
+            vals = {_fmt_m(l)[:-2].replace(",", ".") for v in a["lengths"].values() for l in v.values()}
+            a["per_meter"] = not (vals & tokens)
+            a["params"] += "\nKábel – dĺžky podľa EPLAN: " + ", ".join(
+                sorted({_fmt_m(l) for v in a["lengths"].values() for l in v.values()}))
+        a.pop("inst", None)
     arts = sorted(articles.values(), key=lambda a: (a["manufacturer"].lower(), a["order_code"]))
     return {"structures": structures, "articles": arts}
 
 
-def eplan_items(parsed, selected_structs, excluded=()):
-    """Z načítaného EPLAN súboru vytvorí položky pre import (len zvolené štruktúry a artikle)."""
+def eplan_items(parsed, selected_structs, excluded=(), meters=None):
+    """Z načítaného EPLAN súboru vytvorí položky pre import (len zvolené štruktúry a artikle).
+
+    meters = artikle (partno) káblov, ktoré sa majú počítať v metroch (súčet dĺžok); None = podľa predvoľby."""
+    import math
     items = []
     for a in parsed["articles"]:
         if a["partno"] in excluded:
@@ -846,10 +896,21 @@ def eplan_items(parsed, selected_structs, excluded=()):
             for t in a["tags"].get(s, []):
                 if t not in tags:
                     tags.append(t)
-        note = ("Označenie v schéme: " + ", ".join(tags)) if tags else ""
+        unit = None
+        in_m = a.get("cable") and (a["partno"] in meters if meters is not None else a.get("per_meter"))
+        if in_m:
+            total = sum(v for s, v in a.get("meters", {}).items() if s in selected_structs)
+            qty, unit = math.ceil(total - 1e-9), "m"
+            lens = [(t, l) for s in selected_structs for t, l in a.get("lengths", {}).get(s, {}).items()]
+            note = "Káble: " + ", ".join(f"{t} {_fmt_m(l)}" for t, l in lens) + f" (spolu {_fmt_m(total)})"
+        elif a.get("cable"):
+            lens = [(t, l) for s in selected_structs for t, l in a.get("lengths", {}).get(s, {}).items()]
+            note = "Káble: " + ", ".join(f"{t} {_fmt_m(l)}" if l else t for t, l in lens)
+        else:
+            note = ("Označenie v schéme: " + ", ".join(tags)) if tags else ""
         items.append({"code": "", "order_code": a["order_code"], "name": a["name"],
                       "manufacturer": a["manufacturer"], "supplier": a["supplier"], "params": a["params"],
-                      "category": a["category"], "image": None, "qty": int(round(qty)),
+                      "category": a["category"], "image": None, "qty": int(round(qty)), "unit": unit,
                       "pp_note": note[:500]})
     return items
 

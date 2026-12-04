@@ -1061,7 +1061,8 @@ def eplan_preview(token):
             flash("Vyberte aspoň jednu časť projektu (štruktúru), z ktorej sa majú diely započítať.", "error")
             return redirect(url_for("main.eplan_preview", token=token))
         excluded = {a["partno"] for i, a in enumerate(parsed["articles"]) if not request.form.get(f"a_{i}")}
-        items = eplan_items(parsed, selected, excluded)
+        meters = {a["partno"] for i, a in enumerate(parsed["articles"]) if a.get("cable") and request.form.get(f"m_{i}")}
+        items = eplan_items(parsed, selected, excluded, meters)
         if project is None:
             name = request.form.get("name", "").strip() or parsed["name"]
             order_no = request.form.get("order_no", "").strip() or parsed["order_no"]

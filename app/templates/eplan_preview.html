@@ -53,13 +53,16 @@
     <table class="data" id="eplan-table">
       <thead><tr><th></th><th>Objednávacie číslo</th><th>Názov</th><th>Výrobca</th>
         {% for s in p.structures %}<th class="num">{{ s }}</th>{% endfor %}
-        <th class="num">Spolu ks</th><th>Označenie v schéme</th></tr></thead>
+        <th class="num">Spolu</th><th>Označenie v schéme</th></tr></thead>
       <tbody>
       {% for a in p.articles %}
-        <tr data-counts='{{ a.counts|tojson }}'>
+        <tr data-counts='{{ a.counts|tojson }}'{% if a.cable %} data-meters='{{ a.meters|tojson }}'{% endif %}>
           <td><input type="checkbox" name="a_{{ loop.index0 }}" value="1" class="art" checked></td>
           <td class="mono"><b>{{ a.order_code }}</b></td>
-          <td>{{ a.name }}</td>
+          <td>{{ a.name }}
+            {%- if a.cable %}<div class="small"><label style="display:inline-flex;gap:0.35rem;align-items:center;margin:0.2rem 0 0;font-weight:500"
+              title="Kábel na metre (napr. HELUKABEL) – do projektu sa zapíše súčet dĺžok. Odškrtnite pri hotových kábloch s pevnou dĺžkou, ktoré sa objednávajú na kusy.">
+              <input type="checkbox" name="m_{{ loop.index0 }}" value="1" class="meters" style="width:auto" {{ 'checked' if a.per_meter }}> 📏 kábel – počítať v metroch</label></div>{% endif %}</td>
           <td>{{ a.manufacturer }}</td>
           {% for s in p.structures %}<td class="num muted" data-col="{{ s }}">{{ (a.counts.get(s) or 0)|round|int or '' }}</td>{% endfor %}
           <td class="num"><b class="qty">0</b></td>
@@ -85,7 +88,15 @@
     rows.forEach((tr) => {
       const counts = JSON.parse(tr.dataset.counts);
       const q = Math.round(on.reduce((s, k) => s + (counts[k] || 0), 0));
-      tr.querySelector(".qty").textContent = q;
+      const mcb = tr.querySelector(".meters");
+      if (mcb && mcb.checked) {
+        const meters = JSON.parse(tr.dataset.meters || "{}");
+        const m = on.reduce((s, k) => s + (meters[k] || 0), 0);
+        tr.querySelector(".qty").textContent = (Math.round(m * 100) / 100).toString().replace(".", ",") + " m";
+        tr.querySelector(".qty").title = q + " káblov";
+      } else {
+        tr.querySelector(".qty").textContent = q + (mcb ? " ks" : "");
+      }
       tr.querySelectorAll("[data-col]").forEach((td) => { td.style.opacity = on.includes(td.dataset.col) ? 1 : 0.35; });
       const cb = tr.querySelector(".art");
       tr.style.opacity = (q > 0 && cb.checked) ? 1 : 0.45;
@@ -95,6 +106,7 @@
   }
   structs.forEach((c) => c.addEventListener("change", recalc));
   rows.forEach((tr) => tr.querySelector(".art").addEventListener("change", recalc));
+  document.querySelectorAll(".meters").forEach((c) => c.addEventListener("change", recalc));
   all.addEventListener("change", () => { rows.forEach((tr) => { tr.querySelector(".art").checked = all.checked; }); recalc(); });
   recalc();
 })();
