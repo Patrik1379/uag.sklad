@@ -234,3 +234,52 @@ document.querySelectorAll("[data-theme-toggle]").forEach((b) => b.addEventListen
   if (dark) document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme;
   try { localStorage.setItem("theme", dark ? "dark" : "light"); } catch (e) {}
 }));
+
+// --- Filter v stĺpcoch tabuľky (Skladové karty, Voľný sklad, Diely projektu) ---------
+(function () {
+  const norm = (t) => (t || "").toString().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  document.querySelectorAll("table[data-colfilter]").forEach((table) => {
+    const ths = Array.from(table.tHead.rows[0].cells);
+    const inputs = [];
+    ths.forEach((th, i) => {
+      if (!th.hasAttribute("data-f")) return;
+      const inp = document.createElement("input");
+      inp.type = "search"; inp.className = "col-filter"; inp.placeholder = "filter…";
+      inp.setAttribute("aria-label", "Filtrovať stĺpec " + th.textContent.trim());
+      inp.dataset.col = i;
+      th.appendChild(inp);
+      inputs.push(inp);
+    });
+    if (!inputs.length) return;
+    const info = document.createElement("div");
+    info.className = "small muted cf-info"; info.hidden = true;
+    table.parentNode.insertBefore(info, table);
+    const cellText = (td) => {
+      if (!td) return "";
+      let t = td.textContent;
+      td.querySelectorAll("input, textarea").forEach((f) => { if (f.type !== "checkbox" && f.type !== "hidden") t += " " + f.value; });
+      return norm(t);
+    };
+    const apply = () => {
+      const active = inputs.filter((i) => i.value.trim()).map((i) => [+i.dataset.col, norm(i.value)]);
+      let shown = 0, total = 0;
+      Array.from(table.tBodies[0].rows).forEach((tr) => {
+        if (tr.cells.length < 2) return;          // riadok „žiadne údaje“
+        total++;
+        const ok = active.every(([c, q]) => cellText(tr.cells[c]).includes(q));
+        tr.classList.toggle("cf-hidden", !ok);
+        if (ok) shown++;
+      });
+      info.hidden = !active.length;
+      info.innerHTML = active.length ? `Filter: zobrazených <b>${shown}</b> z ${total} · <a href="#" class="cf-clear">zrušiť filter</a>` : "";
+      const clear = info.querySelector(".cf-clear");
+      if (clear) clear.addEventListener("click", (e) => { e.preventDefault(); inputs.forEach((i) => { i.value = ""; }); apply(); });
+    };
+    let timer;
+    inputs.forEach((inp) => {
+      inp.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(apply, 120); });
+      inp.addEventListener("click", (e) => e.stopPropagation());
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+    });
+  });
+})();

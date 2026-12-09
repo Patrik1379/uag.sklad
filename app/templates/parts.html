@@ -14,9 +14,9 @@
     <a class="btn primary" href="{{ url_for('main.part_new') }}">+ Nová karta</a>
   </div>
 </div>
-<div class="card table-wrap">
-  <table class="data">
-    <thead><tr><th></th><th>Označenie</th><th>Objednávacie číslo</th><th>EAN</th><th>Názov</th><th>Výrobca</th><th>Kategória</th><th>Umiestnenie</th><th class="num">Plánované</th><th class="num">Na sklade</th><th class="num">Voľné</th></tr></thead>
+<div class="card table-wrap sticky-wrap">
+  <table class="data sticky-head" data-colfilter>
+    <thead><tr><th></th><th data-f>Označenie</th><th data-f>Objednávacie číslo</th><th data-f>EAN</th><th data-f>Názov</th><th data-f>Výrobca</th><th data-f>Kategória</th><th data-f>Umiestnenie</th><th class="num">Plánované</th><th class="num">Na sklade</th><th class="num">Voľné</th></tr></thead>
     <tbody>
     {% for p in parts %}
       <tr>

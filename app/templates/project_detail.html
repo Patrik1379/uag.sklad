@@ -57,8 +57,8 @@
   </form>
   {% endif %}
   <div class="table-wrap lines-wrap">
-  <table class="data" id="lines">
-    <thead><tr><th class="chk"><input type="checkbox" id="chk-all" title="Označiť všetky zobrazené"></th><th></th><th>Označenie / obj. číslo</th><th>Poznámka</th><th>Názov</th><th>Umiestnenie</th><th class="num">Potrebné</th><th class="num">Naskladnené</th><th class="num">Chýba</th><th class="num" title="Objednané a ešte nedodané kusy – príjem do projektu ich automaticky odpočíta">Objednané</th><th class="num">Objednať</th><th>Stav</th><th></th></tr></thead>
+  <table class="data" id="lines" data-colfilter>
+    <thead><tr><th class="chk"><input type="checkbox" id="chk-all" title="Označiť všetky zobrazené"></th><th></th><th data-f>Označenie / obj. číslo</th><th data-f>Poznámka</th><th data-f>Názov</th><th data-f>Umiestnenie</th><th class="num">Potrebné</th><th class="num">Naskladnené</th><th class="num">Chýba</th><th class="num" title="Objednané a ešte nedodané kusy – príjem do projektu ich automaticky odpočíta">Objednané</th><th class="num">Objednať</th><th>Stav</th><th></th></tr></thead>
     <tbody>
     {% for l in lines %}
       <tr class="row-{{ l.state }}" data-state="{{ l.state if l.state in ('ok', 'integrated') else 'missing' }}" data-order="{{ 1 if l.to_order else 0 }}">
@@ -204,7 +204,7 @@
   boxes().forEach(b => b.addEventListener('change', update));
   document.getElementById('bulk-clear').addEventListener('click', () => { boxes().forEach(b => b.checked = false); all.checked = false; update(); });
   all.addEventListener('change', () => {
-    boxes().forEach(b => { if (b.closest('tr').style.display !== 'none') b.checked = all.checked; });
+    boxes().forEach(b => { const tr = b.closest('tr'); if (tr.style.display !== 'none' && !tr.classList.contains('cf-hidden')) b.checked = all.checked; });
     update();
   });
 })();
