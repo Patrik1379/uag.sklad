@@ -266,7 +266,7 @@
       </div>
       {% if project.docs_url %}
       <p class="small muted" style="margin:0">Hlavná dokumentácia projektu – otvorí sa v novom okne.
-        <a href="{{ project.docs_url }}" target="_blank" rel="noopener" class="od-url">{{ project.docs_url }}</a></p>
+        <a href="{{ project.docs_url }}" target="_blank" rel="noopener" class="od-url" title="{{ project.docs_url }}">{{ project.docs_url }}</a></p>
       {% else %}
       <p class="small muted" style="margin:0">Zatiaľ nie je zadaný odkaz na zložku projektu.</p>
       {% endif %}

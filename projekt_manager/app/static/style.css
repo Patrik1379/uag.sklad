@@ -888,3 +888,11 @@ body { font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neu
 .news-text { white-space: pre-line; line-height: 1.55; max-height: 60vh; overflow: auto; }
 .news-img { display: block; max-width: 100%; max-height: 45vh; margin: 12px auto 0; border-radius: 8px; border: 1px solid var(--line); }
 .news-dialog { max-height: 90vh; overflow: auto; }
+
+/* dlhý odkaz na OneDrive nesmie roztiahnuť stránku – zobrazí sa skrátený (celý pri nabehnutí myšou) */
+.grid-2 > * { min-width: 0; }
+#onedrive { min-width: 0; overflow: hidden; }
+#onedrive .od-url { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#onedrive .inline-row { display: flex; gap: 8px; min-width: 0; }
+#onedrive .inline-row input { flex: 1; min-width: 0; width: auto; }
+#onedrive .inline-row input { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: .9rem; background: var(--surface); color: var(--text); }
