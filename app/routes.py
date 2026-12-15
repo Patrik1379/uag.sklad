@@ -624,43 +624,51 @@ def project_lines_order(pid):
 @bp.route("/na-objednanie")
 @login_required
 def to_order_view():
-    items = to_order_list()
-    by_maker = request.args.get("podla") == "vyrobca"
-    # zoskupenie podľa dodávateľa (predvolené) alebo výrobcu; ?dodavatel= / ?vyrobca= vyberie jedného
-    field, param = ("manufacturer", "vyrobca") if by_maker else ("supplier", "dodavatel")
-    sup = request.args.get(param)
-    suppliers = sorted({(p[field] or "").strip() for p in items}, key=lambda s: (not s, s.lower()))
+    """Na objednanie – zoskupenie (?podla=dodavatel|vyrobca|projekt) + kombinovateľné filtre
+    ?dodavatel= ?vyrobca= ?projekt= (hodnota "-" = bez dodávateľa / výrobcu)."""
+    all_items = to_order_list()
+    mode = request.args.get("podla") or "dodavatel"
+    by_maker, by_project = mode == "vyrobca", mode == "projekt"
+    norm = lambda v: (v or "").strip()
+    def arg(name):
+        v = request.args.get(name)
+        return None if v in (None, "") else ("" if v == "-" else v)
+    sup, mk, proj = arg("dodavatel"), arg("vyrobca"), request.args.get("projekt") or None
+    order = lambda vals: sorted(vals, key=lambda s: (not s, s.lower()))
+    suppliers = order({norm(p["supplier"]) for p in all_items})
+    makers = order({norm(p["manufacturer"]) for p in all_items})
+    projects_list = [(k, g["title"]) for k, g in _project_groups(all_items).items()]
+    items = all_items
     if sup is not None:
-        items = [p for p in items if (p[field] or "").strip() == sup]
-    by_project = request.args.get("podla") == "projekt"
-    proj = request.args.get("projekt")
+        items = [p for p in items if norm(p["supplier"]) == sup]
+    if mk is not None:
+        items = [p for p in items if norm(p["manufacturer"]) == mk]
+    if proj:
+        items = _items_for_project(items, proj)
+    filt = {k: v for k, v in (("dodavatel", request.args.get("dodavatel")), ("vyrobca", request.args.get("vyrobca")),
+                              ("projekt", proj)) if v}
     if request.args.get("export") == "1":
-        return _to_order_export(_items_for_project(items, proj) if proj else items, sup, proj)
+        label = "_".join(x or "bez" for x in (sup, mk) if x is not None)
+        return _to_order_export(items, label, proj)
+    ctx = dict(undo=last_undo(), suppliers=suppliers, makers=makers, projects_list=projects_list,
+               sup=sup, mk=mk, proj=proj, filt=filt, mode=mode, by_maker=by_maker, by_project=by_project,
+               n_items=sum(1 for p in items if p["to_order"]),
+               to_order=sum(p["to_order"] for p in items),
+               ordered=sum(p["ordered"] + p["ordered_free"] for p in items),
+               n_restock=sum(1 for p in items if p["restock"]),
+               with_free=sum(1 for p in items if p["to_order_projects"] and p["free"]))
     if by_project:
         pgroups = _project_groups(items)
-        projects_list = [(k, g["title"]) for k, g in pgroups.items()]
         if proj:
             pgroups = {k: g for k, g in pgroups.items() if str(k) == proj}
-        return render_template("to_order.html", by_project=True, pgroups=pgroups, projects_list=projects_list,
-                               proj=proj, groups={}, undo=last_undo(), suppliers=suppliers, sup=sup,
-                               by_maker=False, gparam=param,
-                               n_items=sum(1 for p in items if p["to_order"]),
-                               to_order=sum(p["to_order"] for p in items),
-                               ordered=sum(p["ordered"] + p["ordered_free"] for p in items),
-                               n_restock=sum(1 for p in items if p["restock"]),
-                               with_free=sum(1 for p in items if p["to_order_projects"] and p["free"]))
+        return render_template("to_order.html", pgroups=pgroups, groups={}, **ctx)
+    field = "manufacturer" if by_maker else "supplier"
     groups = {}
     for p in items:
-        groups.setdefault((p[field] or "").strip(), []).append(p)
+        groups.setdefault(norm(p[field]), []).append(p)
     # skupiny s niečím na objednanie hore, čisto „čaká na dodanie“ dole
     groups = dict(sorted(groups.items(), key=lambda g: (not any(p["to_order"] for p in g[1]), not g[0], g[0].lower())))
-    return render_template("to_order.html", groups=groups, undo=last_undo(), suppliers=suppliers, sup=sup,
-                           by_maker=by_maker, gparam=param,
-                           n_items=sum(1 for p in items if p["to_order"]),
-                           to_order=sum(p["to_order"] for p in items),
-                           ordered=sum(p["ordered"] + p["ordered_free"] for p in items),
-                           n_restock=sum(1 for p in items if p["restock"]),
-                           with_free=sum(1 for p in items if p["to_order_projects"] and p["free"]))
+    return render_template("to_order.html", groups=groups, pgroups={}, **ctx)
 
 
 def _project_groups(items):

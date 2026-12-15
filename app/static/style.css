@@ -500,3 +500,8 @@ td.chk input, th.chk input { width: 1.05rem; height: 1.05rem; margin: 0; }
 #lines td.mono { white-space: normal; max-width: 13rem; overflow-wrap: anywhere; }
 #lines td.num .small { white-space: normal; min-width: 5rem; }
 #lines td.part-note { max-width: 11rem; }
+
+/* Na objednanie – kombinovateľné filtre */
+.order-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.2rem; padding: .7rem 1rem; margin-bottom: 1rem; }
+.order-filters label { display: flex; align-items: center; gap: .4rem; font-size: .92rem; color: var(--ink-2); margin: 0; }
+.order-filters select { min-width: 10rem; max-width: 18rem; width: auto; }

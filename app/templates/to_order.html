@@ -6,12 +6,11 @@
   <div><h1>Na objednanie</h1><div class="muted">Chýbajúce diely aktívnych projektov, zoskupené podľa {{ 'projektov' if by_project else 'výrobcu' if by_maker else 'dodávateľa' }}</div></div>
   <div class="actions">
     <div class="filters seg" role="group" aria-label="Zoskupiť">
-      <a href="{{ url_for('main.to_order_view') }}" class="{{ 'on' if not by_project and not by_maker }}">Podľa dodávateľa</a>
-      <a href="{{ url_for('main.to_order_view', podla='vyrobca') }}" class="{{ 'on' if by_maker }}">Podľa výrobcu</a>
-      <a href="{{ url_for('main.to_order_view', podla='projekt') }}" class="{{ 'on' if by_project }}">Podľa projektov</a>
+      <a href="{{ url_for('main.to_order_view', **filt) }}" class="{{ 'on' if not by_project and not by_maker }}">Podľa dodávateľa</a>
+      <a href="{{ url_for('main.to_order_view', podla='vyrobca', **filt) }}" class="{{ 'on' if by_maker }}">Podľa výrobcu</a>
+      <a href="{{ url_for('main.to_order_view', podla='projekt', **filt) }}" class="{{ 'on' if by_project }}">Podľa projektov</a>
     </div>
-    {% set exp = {'export': 1} %}{% if by_maker %}{% set _ = exp.update({'podla': 'vyrobca'}) %}{% endif %}{% if sup is not none and not by_project %}{% set _ = exp.update({gparam: sup}) %}{% endif %}{% if by_project and proj %}{% set _ = exp.update({'projekt': proj}) %}{% endif %}
-    <a class="btn" href="{{ url_for('main.to_order_view', **exp) }}">Export do Excelu</a>
+    <a class="btn" href="{{ url_for('main.to_order_view', export=1, **filt) }}" title="Exportujú sa diely podľa nastavených filtrov">Export do Excelu</a>
   </div>
 </div>
 
@@ -24,13 +23,28 @@
 </div>
 
 {% include '_undo.html' %}
+<form class="card order-filters" method="get" action="{{ url_for('main.to_order_view') }}">
+  {% if mode != 'dodavatel' %}<input type="hidden" name="podla" value="{{ mode }}">{% endif %}
+  <strong>Filter</strong>
+  <label>Dodávateľ
+    <select name="dodavatel" onchange="this.form.submit()">
+      <option value="">všetci</option>
+      {% for s in suppliers %}<option value="{{ s or '-' }}" {{ 'selected' if sup == s }}>{{ s or '(bez dodávateľa)' }}</option>{% endfor %}
+    </select></label>
+  <label>Výrobca
+    <select name="vyrobca" onchange="this.form.submit()">
+      <option value="">všetci</option>
+      {% for s in makers %}<option value="{{ s or '-' }}" {{ 'selected' if mk == s }}>{{ s or '(bez výrobcu)' }}</option>{% endfor %}
+    </select></label>
+  <label>Projekt
+    <select name="projekt" onchange="this.form.submit()">
+      <option value="">všetky</option>
+      {% for k, title in projects_list %}<option value="{{ k }}" {{ 'selected' if proj == k|string }}>{{ title }}</option>{% endfor %}
+    </select></label>
+  <noscript><button class="btn sm">Použiť</button></noscript>
+  {% if filt %}<a href="{{ url_for('main.to_order_view', **({'podla': mode} if mode != 'dodavatel' else {})) }}">✕ zrušiť filtre</a>{% endif %}
+</form>
 {% if by_project %}
-{% if projects_list|length > 1 %}
-<div class="filters" style="margin-bottom:1rem">
-  <a href="{{ url_for('main.to_order_view', podla='projekt') }}" class="{{ 'on' if not proj }}">Všetky projekty</a>
-  {% for k, title in projects_list %}<a href="{{ url_for('main.to_order_view', podla='projekt', projekt=k) }}" class="{{ 'on' if proj == k|string }}">{{ title }}</a>{% endfor %}
-</div>
-{% endif %}
 {% for key, g in pgroups.items() %}
 <form class="card" method="post" action="{{ url_for('main.to_order_mark') }}" style="margin-bottom:1.2rem">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
@@ -41,7 +55,7 @@
     <h2 style="margin:0">{% if g.project %}<a href="{{ url_for('main.project_detail', pid=key) }}">{{ g.project.order_no }}</a> {{ g.project.name }}{% else %}{{ g.title }}{% endif %}
       <span class="small muted">{% if g.project and g.project.deadline %}· termín {{ g.project.deadline|d }} {% endif %}· {{ n_open ~ ' na objednanie' if n_open else 'všetko objednané, čaká na dodanie' }}</span></h2>
     <div class="actions">
-      {% if n_open %}<a class="btn sm" href="{{ url_for('main.to_order_view', export=1, projekt=key) }}">Excel</a>{% endif %}
+      {% if n_open %}{% set q = dict(filt) %}{% set _ = q.update({'projekt': key}) %}<a class="btn sm" href="{{ url_for('main.to_order_view', export=1, **q) }}">Excel</a>{% endif %}
       <button class="btn sm" formaction="{{ url_for('main.to_order_inquiry') }}" title="Pri označených dieloch sa zapíše, že dopyt (cenová ponuka) bol odoslaný dodávateľovi">✉ Označiť ako vydopytované</button>
       <button class="btn sm primary" title="Označené diely sa zapíšu ako objednané len pre {{ 'zásobu' if key == 'zasoba' else 'tento projekt' }} (+ kusy navyše do voľného skladu)">🛒 Označiť ako objednané</button>
     </div>
@@ -80,23 +94,16 @@
 <div class="card empty">Nič netreba objednať – všetky chýbajúce diely sú objednané.</div>
 {% endfor %}
 {% else %}
-{% if suppliers|length > 1 %}
-<div class="filters" style="margin-bottom:1rem">
-  {% set mode = {'podla': 'vyrobca'} if by_maker else {} %}
-  <a href="{{ url_for('main.to_order_view', **mode) }}" class="{{ 'on' if sup is none }}">Všetci</a>
-  {% for s in suppliers %}{% set q = dict(mode) %}{% set _ = q.update({gparam: s}) %}<a href="{{ url_for('main.to_order_view', **q) }}" class="{{ 'on' if sup == s }}">{{ s or ('Bez výrobcu' if by_maker else 'Bez dodávateľa') }}</a>{% endfor %}
-</div>
-{% endif %}
-
 {% for supplier, items in groups.items() %}
 <form class="card" method="post" action="{{ url_for('main.to_order_mark') }}" style="margin-bottom:1.2rem">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <input type="hidden" name="back" value="{{ request.full_path }}">
+  {% if proj %}<input type="hidden" name="projekt" value="{{ proj }}">{% endif %}
   <div class="page-head" style="margin-bottom:0.8rem">
     {% set n_open = items|selectattr('to_order')|list|length %}
     <h2 style="margin:0">{{ supplier or ('Bez výrobcu' if by_maker else 'Bez dodávateľa') }} <span class="small muted">· {{ n_open ~ ' na objednanie' if n_open else 'všetko objednané, čaká na dodanie' }}</span></h2>
     <div class="actions">
-      {% if n_open %}{% set q = {'export': 1, gparam: supplier} %}{% if by_maker %}{% set _ = q.update({'podla': 'vyrobca'}) %}{% endif %}<a class="btn sm" href="{{ url_for('main.to_order_view', **q) }}">Excel</a>{% endif %}
+      {% if n_open %}{% set q = dict(filt) %}{% set _ = q.update({('vyrobca' if by_maker else 'dodavatel'): supplier or '-'}) %}<a class="btn sm" href="{{ url_for('main.to_order_view', export=1, **q) }}">Excel</a>{% endif %}
       <button class="btn sm" formaction="{{ url_for('main.to_order_inquiry') }}" title="Pri označených dieloch sa zapíše, že dopyt (cenová ponuka) bol odoslaný dodávateľovi">✉ Označiť ako vydopytované</button>
       <button class="btn sm primary" title="Označené diely sa zapíšu ako objednané – do projektov, doplnenie zásoby a kusy navyše do voľného skladu">🛒 Označiť ako objednané</button>
     </div>
