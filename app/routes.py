@@ -625,10 +625,13 @@ def project_lines_order(pid):
 @login_required
 def to_order_view():
     items = to_order_list()
-    sup = request.args.get("dodavatel")
-    suppliers = sorted({(p["supplier"] or "").strip() for p in items}, key=lambda s: (not s, s.lower()))
+    by_maker = request.args.get("podla") == "vyrobca"
+    # zoskupenie podľa dodávateľa (predvolené) alebo výrobcu; ?dodavatel= / ?vyrobca= vyberie jedného
+    field, param = ("manufacturer", "vyrobca") if by_maker else ("supplier", "dodavatel")
+    sup = request.args.get(param)
+    suppliers = sorted({(p[field] or "").strip() for p in items}, key=lambda s: (not s, s.lower()))
     if sup is not None:
-        items = [p for p in items if (p["supplier"] or "").strip() == sup]
+        items = [p for p in items if (p[field] or "").strip() == sup]
     by_project = request.args.get("podla") == "projekt"
     proj = request.args.get("projekt")
     if request.args.get("export") == "1":
@@ -640,6 +643,7 @@ def to_order_view():
             pgroups = {k: g for k, g in pgroups.items() if str(k) == proj}
         return render_template("to_order.html", by_project=True, pgroups=pgroups, projects_list=projects_list,
                                proj=proj, groups={}, undo=last_undo(), suppliers=suppliers, sup=sup,
+                               by_maker=False, gparam=param,
                                n_items=sum(1 for p in items if p["to_order"]),
                                to_order=sum(p["to_order"] for p in items),
                                ordered=sum(p["ordered"] + p["ordered_free"] for p in items),
@@ -647,10 +651,11 @@ def to_order_view():
                                with_free=sum(1 for p in items if p["to_order_projects"] and p["free"]))
     groups = {}
     for p in items:
-        groups.setdefault((p["supplier"] or "").strip(), []).append(p)
-    # dodávatelia s niečím na objednanie hore, čisto „čaká na dodanie“ dole
-    groups = dict(sorted(groups.items(), key=lambda g: not any(p["to_order"] for p in g[1])))
+        groups.setdefault((p[field] or "").strip(), []).append(p)
+    # skupiny s niečím na objednanie hore, čisto „čaká na dodanie“ dole
+    groups = dict(sorted(groups.items(), key=lambda g: (not any(p["to_order"] for p in g[1]), not g[0], g[0].lower())))
     return render_template("to_order.html", groups=groups, undo=last_undo(), suppliers=suppliers, sup=sup,
+                           by_maker=by_maker, gparam=param,
                            n_items=sum(1 for p in items if p["to_order"]),
                            to_order=sum(p["to_order"] for p in items),
                            ordered=sum(p["ordered"] + p["ordered_free"] for p in items),

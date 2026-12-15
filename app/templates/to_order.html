@@ -3,13 +3,14 @@
 {% block title %}Na objednanie{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Na objednanie</h1><div class="muted">Chýbajúce diely aktívnych projektov, zoskupené podľa {{ 'projektov' if by_project else 'dodávateľa' }}</div></div>
+  <div><h1>Na objednanie</h1><div class="muted">Chýbajúce diely aktívnych projektov, zoskupené podľa {{ 'projektov' if by_project else 'výrobcu' if by_maker else 'dodávateľa' }}</div></div>
   <div class="actions">
     <div class="filters seg" role="group" aria-label="Zoskupiť">
-      <a href="{{ url_for('main.to_order_view') }}" class="{{ 'on' if not by_project }}">Podľa dodávateľa</a>
+      <a href="{{ url_for('main.to_order_view') }}" class="{{ 'on' if not by_project and not by_maker }}">Podľa dodávateľa</a>
+      <a href="{{ url_for('main.to_order_view', podla='vyrobca') }}" class="{{ 'on' if by_maker }}">Podľa výrobcu</a>
       <a href="{{ url_for('main.to_order_view', podla='projekt') }}" class="{{ 'on' if by_project }}">Podľa projektov</a>
     </div>
-    {% set exp = {'export': 1} %}{% if sup is not none %}{% set _ = exp.update({'dodavatel': sup}) %}{% endif %}{% if by_project and proj %}{% set _ = exp.update({'projekt': proj}) %}{% endif %}
+    {% set exp = {'export': 1} %}{% if by_maker %}{% set _ = exp.update({'podla': 'vyrobca'}) %}{% endif %}{% if sup is not none and not by_project %}{% set _ = exp.update({gparam: sup}) %}{% endif %}{% if by_project and proj %}{% set _ = exp.update({'projekt': proj}) %}{% endif %}
     <a class="btn" href="{{ url_for('main.to_order_view', **exp) }}">Export do Excelu</a>
   </div>
 </div>
@@ -18,7 +19,7 @@
   <div class="card"><div class="label">Treba objednať</div><div class="value {{ 'bad' if to_order else 'good' }}">{{ to_order }}</div><div class="sub">ks · {{ n_items }} druhov dielov{% if n_restock %} · {{ n_restock }} pod min. zásobou{% endif %}</div></div>
   <div class="card"><div class="label">Objednané, čaká na dodanie</div><div class="value">{{ ordered }}</div><div class="sub">ks · príjem ich odpočíta</div></div>
   {% if by_project %}<div class="card"><div class="label">Projektov</div><div class="value">{{ projects_list|rejectattr(0, 'equalto', 'zasoba')|list|length }}</div><div class="sub">s chýbajúcimi dielmi</div></div>
-  {% else %}<div class="card"><div class="label">Dodávateľov</div><div class="value">{{ groups|length }}</div></div>{% endif %}
+  {% else %}<div class="card"><div class="label">{{ 'Výrobcov' if by_maker else 'Dodávateľov' }}</div><div class="value">{{ groups|length }}</div></div>{% endif %}
   <div class="card"><div class="label">Možno na voľnom sklade</div><div class="value {{ 'warn' if with_free }}">{{ with_free }}</div><div class="sub">druhov – najprv skontrolujte</div></div>
 </div>
 
@@ -81,8 +82,9 @@
 {% else %}
 {% if suppliers|length > 1 %}
 <div class="filters" style="margin-bottom:1rem">
-  <a href="{{ url_for('main.to_order_view') }}" class="{{ 'on' if sup is none }}">Všetci</a>
-  {% for s in suppliers %}<a href="{{ url_for('main.to_order_view', dodavatel=s) }}" class="{{ 'on' if sup == s }}">{{ s or 'Bez dodávateľa' }}</a>{% endfor %}
+  {% set mode = {'podla': 'vyrobca'} if by_maker else {} %}
+  <a href="{{ url_for('main.to_order_view', **mode) }}" class="{{ 'on' if sup is none }}">Všetci</a>
+  {% for s in suppliers %}{% set q = dict(mode) %}{% set _ = q.update({gparam: s}) %}<a href="{{ url_for('main.to_order_view', **q) }}" class="{{ 'on' if sup == s }}">{{ s or ('Bez výrobcu' if by_maker else 'Bez dodávateľa') }}</a>{% endfor %}
 </div>
 {% endif %}
 
@@ -92,9 +94,9 @@
   <input type="hidden" name="back" value="{{ request.full_path }}">
   <div class="page-head" style="margin-bottom:0.8rem">
     {% set n_open = items|selectattr('to_order')|list|length %}
-    <h2 style="margin:0">{{ supplier or 'Bez dodávateľa' }} <span class="small muted">· {{ n_open ~ ' na objednanie' if n_open else 'všetko objednané, čaká na dodanie' }}</span></h2>
+    <h2 style="margin:0">{{ supplier or ('Bez výrobcu' if by_maker else 'Bez dodávateľa') }} <span class="small muted">· {{ n_open ~ ' na objednanie' if n_open else 'všetko objednané, čaká na dodanie' }}</span></h2>
     <div class="actions">
-      {% if n_open %}<a class="btn sm" href="{{ url_for('main.to_order_view', dodavatel=supplier, export=1) }}">Excel</a>{% endif %}
+      {% if n_open %}{% set q = {'export': 1, gparam: supplier} %}{% if by_maker %}{% set _ = q.update({'podla': 'vyrobca'}) %}{% endif %}<a class="btn sm" href="{{ url_for('main.to_order_view', **q) }}">Excel</a>{% endif %}
       <button class="btn sm" formaction="{{ url_for('main.to_order_inquiry') }}" title="Pri označených dieloch sa zapíše, že dopyt (cenová ponuka) bol odoslaný dodávateľovi">✉ Označiť ako vydopytované</button>
       <button class="btn sm primary" title="Označené diely sa zapíšu ako objednané – do projektov, doplnenie zásoby a kusy navyše do voľného skladu">🛒 Označiť ako objednané</button>
     </div>
@@ -109,7 +111,8 @@
         <td style="width:3.6rem">{{ thumb(p.image, p.name, upload=url_for('main.part_image', part_id=p.part_id)) }}</td>
         <td class="mono"><b>{{ p.order_code or '' }}</b><div class="small"><a href="{{ url_for('main.part_detail', part_id=p.part_id) }}">{{ p.code }}</a></div></td>
         <td class="mono small">{{ p.ean or '' }}</td>
-        <td>{{ p.name }}{% if p.manufacturer %}<div class="small muted">{{ p.manufacturer }}</div>{% endif %}
+        <td>{{ p.name }}{% if by_maker %}{% if p.supplier %}<div class="small muted">Dodávateľ: {{ p.supplier }}</div>{% endif %}
+          {% elif p.manufacturer %}<div class="small muted">{{ p.manufacturer }}</div>{% endif %}
           {% if p.to_order_projects and p.free %}<div class="small" style="color:var(--warn-ink)">⚠ na voľnom sklade je {{ p.free }} {{ p.unit }} – <a href="{{ url_for('main.free_stock_view') }}">skontrolovať a priradiť</a></div>{% endif %}</td>
         <td class="num">{% if p.to_order %}<b style="color:var(--bad-ink)">{{ p.to_order }}</b> {{ p.unit }}{% else %}<span class="small muted">–</span>{% endif %}</td>
         <td class="num"><input type="number" name="extra_{{ p.part_id }}" min="0" class="extra-input" placeholder="0" aria-label="Kusy navyše"></td>
