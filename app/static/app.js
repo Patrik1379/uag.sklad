@@ -288,15 +288,18 @@ document.querySelectorAll("[data-theme-toggle]").forEach((b) => b.addEventListen
 (function () {
   var KEY = 'scrollBack';
   function here() { return location.pathname + location.search; }
-  document.addEventListener('submit', function (e) {
-    var f = e.target;
+  function remember(f) {
     if (!f || (f.getAttribute('method') || 'get').toLowerCase() !== 'post') return;
     try {
       var boxes = [];
       document.querySelectorAll('.table-wrap').forEach(function (b, i) { if (b.scrollTop || b.scrollLeft) boxes.push([i, b.scrollTop, b.scrollLeft]); });
       sessionStorage.setItem(KEY, JSON.stringify({ path: here(), y: window.scrollY, boxes: boxes, t: Date.now() }));
     } catch (_) {}
-  }, true);
+  }
+  document.addEventListener('submit', function (e) { remember(e.target); }, true);
+  // form.submit() (napr. po zmene množstva) neodpáli udalosť submit – zachytiť aj ten
+  var nativeSubmit = HTMLFormElement.prototype.submit;
+  HTMLFormElement.prototype.submit = function () { remember(this); return nativeSubmit.call(this); };
   var saved = null;
   try { saved = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (_) {}
   if (!saved || saved.path !== here() || Date.now() - saved.t > 120000) return;
