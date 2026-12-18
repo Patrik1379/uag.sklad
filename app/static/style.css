@@ -505,3 +505,15 @@ td.chk input, th.chk input { width: 1.05rem; height: 1.05rem; margin: 0; }
 .order-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.2rem; padding: .7rem 1rem; margin-bottom: 1rem; }
 .order-filters label { display: flex; align-items: center; gap: .4rem; font-size: .92rem; color: var(--ink-2); margin: 0; }
 .order-filters select { min-width: 10rem; max-width: 18rem; width: auto; }
+
+/* Telefón a tablet: tabuľka má vlastné rolovanie, aby hlavička (Označenie, Názov…) zostala navrchu */
+@media (max-width: 1099.98px) {
+  .table-wrap.sticky-wrap, .table-wrap.lines-wrap { overflow: auto; max-height: calc(100vh - 8rem); max-height: calc(100dvh - 8rem);
+    -webkit-overflow-scrolling: touch; }
+  table.sticky-head thead th, #lines thead th { position: sticky; top: 0; z-index: 4; background: var(--surface);
+    box-shadow: inset 0 -1px 0 var(--line-2); vertical-align: top; }
+}
+@media (max-width: 760px) {
+  /* na telefóne je navrchu aj menu – tabuľka nižšia, aby jej hlavička nezaliezla pod menu */
+  .table-wrap.sticky-wrap, .table-wrap.lines-wrap { max-height: calc(100vh - 12.5rem); max-height: calc(100dvh - 12.5rem); }
+}
