@@ -8,7 +8,7 @@
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
   <script>try{if(localStorage.getItem("theme")==="dark")document.documentElement.dataset.theme="dark";}catch(e){}</script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=21">
-  <script src="{{ url_for('static', filename='scroll.js') }}?v=3"></script>
+  <script src="{{ url_for('static', filename='scroll.js') }}?v=4"></script>
 </head>
 <body>
 {% from "_text_size.html" import text_size_switch with context %}

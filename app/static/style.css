@@ -517,3 +517,7 @@ td.chk input, th.chk input { width: 1.05rem; height: 1.05rem; margin: 0; }
   /* na telefóne je navrchu aj menu – tabuľka nižšia, aby jej hlavička nezaliezla pod menu */
   .table-wrap.sticky-wrap, .table-wrap.lines-wrap { max-height: calc(100vh - 12.5rem); max-height: calc(100dvh - 12.5rem); }
 }
+
+/* riadok, ktorý ste práve zmenili – krátko zvýraznený */
+@keyframes justEdited { from { background: #fff3bf; } to { background: transparent; } }
+tr.just-edited > td { animation: justEdited 2.5s ease-out; }

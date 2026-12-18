@@ -238,7 +238,8 @@ document.querySelectorAll("[data-theme-toggle]").forEach((b) => b.addEventListen
 // --- Filter v stĺpcoch tabuľky (Skladové karty, Voľný sklad, Diely projektu) ---------
 (function () {
   const norm = (t) => (t || "").toString().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
-  document.querySelectorAll("table[data-colfilter]").forEach((table) => {
+  document.querySelectorAll("table[data-colfilter]").forEach((table, ti) => {
+    const skey = "cf:" + location.pathname + ":" + ti;
     const ths = Array.from(table.tHead.rows[0].cells);
     const inputs = [];
     ths.forEach((th, i) => {
@@ -270,6 +271,7 @@ document.querySelectorAll("[data-theme-toggle]").forEach((b) => b.addEventListen
         tr.classList.toggle("cf-hidden", !ok);
         if (ok) shown++;
       });
+      try { sessionStorage.setItem(skey, JSON.stringify(inputs.map((i) => i.value))); } catch (e) {}
       info.hidden = !active.length;
       info.innerHTML = active.length ? `Filter: zobrazených <b>${shown}</b> z ${total} · <a href="#" class="cf-clear">zrušiť filter</a>` : "";
       const clear = info.querySelector(".cf-clear");
@@ -281,6 +283,11 @@ document.querySelectorAll("[data-theme-toggle]").forEach((b) => b.addEventListen
       inp.addEventListener("click", (e) => e.stopPropagation());
       inp.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
     });
+    // filter zostane aj po obnovení stránky (napr. po zmene množstva)
+    try {
+      const vals = JSON.parse(sessionStorage.getItem(skey) || "null");
+      if (vals && vals.some((v) => v)) { inputs.forEach((i, k) => { i.value = vals[k] || ""; }); apply(); }
+    } catch (e) {}
   });
 })();
 

@@ -61,7 +61,7 @@
     <thead><tr><th class="chk"><input type="checkbox" id="chk-all" title="Označiť všetky zobrazené"></th><th></th><th data-f>Označenie / obj. číslo</th><th data-f>Poznámka</th><th data-f>Názov</th><th data-f>Umiestnenie</th><th class="num">Potrebné</th><th class="num">Naskladnené</th><th class="num">Chýba</th><th class="num" title="Objednané a ešte nedodané kusy – príjem do projektu ich automaticky odpočíta">Objednané</th><th class="num">Objednať</th><th>Stav</th><th></th></tr></thead>
     <tbody>
     {% for l in lines %}
-      <tr class="row-{{ l.state }}" data-state="{{ l.state if l.state in ('ok', 'integrated') else 'missing' }}" data-order="{{ 1 if l.to_order else 0 }}">
+      <tr id="pp-{{ l.pp_id }}" class="row-{{ l.state }}" data-state="{{ l.state if l.state in ('ok', 'integrated') else 'missing' }}" data-order="{{ 1 if l.to_order else 0 }}">
         <td class="chk"><input type="checkbox" name="pp_id" value="{{ l.pp_id }}" form="bulk-int" class="line-chk" aria-label="Označiť {{ l.code }}"></td>
         <td style="width:3.6rem">{{ thumb(l.image, l.name, upload=url_for('main.part_image', part_id=l.part_id)) }}</td>
         <td class="mono"><a href="{{ url_for('main.part_detail', part_id=l.part_id) }}"><b>{{ l.code }}</b></a>
@@ -210,14 +210,24 @@
 })();
 </script>
 <script>
-document.querySelectorAll('#filters a').forEach(a => a.addEventListener('click', e => {
-  e.preventDefault();
-  document.querySelectorAll('#filters a').forEach(x => x.classList.toggle('on', x === a));
-  const f = a.dataset.f;
-  document.querySelectorAll('#lines tbody tr[data-state]').forEach(tr => {
-    tr.style.display = (f === 'vsetky' || tr.dataset.state === f || (f === 'order' && tr.dataset.order === '1')) ? '' : 'none';
-  });
-}));
+(function () {
+  const key = 'lines-tab:' + location.pathname;
+  const show = (a) => {
+    document.querySelectorAll('#filters a').forEach(x => x.classList.toggle('on', x === a));
+    const f = a.dataset.f;
+    document.querySelectorAll('#lines tbody tr[data-state]').forEach(tr => {
+      tr.style.display = (f === 'vsetky' || tr.dataset.state === f || (f === 'order' && tr.dataset.order === '1')) ? '' : 'none';
+    });
+    try { sessionStorage.setItem(key, f); } catch (e) {}
+  };
+  document.querySelectorAll('#filters a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); show(a); }));
+  // zvolený prepínač (Chýbajúce / Na objednanie…) zostane aj po obnovení stránky
+  try {
+    const f = sessionStorage.getItem(key);
+    const a = f && document.querySelector('#filters a[data-f="' + f + '"]');
+    if (a) show(a);
+  } catch (e) {}
+})();
 </script>
 <script>
 // poznámka k dielu v projekte – uloží sa po opustení poľa (alebo Ctrl+Enter)
