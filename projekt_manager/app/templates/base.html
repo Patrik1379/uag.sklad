@@ -8,6 +8,7 @@
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
   <script>try{if(localStorage.getItem("theme")==="dark")document.documentElement.dataset.theme="dark";}catch(e){}</script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=21">
+  <script src="{{ url_for('static', filename='scroll.js') }}?v=3"></script>
 </head>
 <body>
 {% from "_text_size.html" import text_size_switch with context %}
@@ -74,7 +75,6 @@ document.getElementById('news-form').addEventListener('submit', async (e) => {
 {% endif %}
 {% if current_user %}<script src="{{ url_for('static', filename='img.js') }}?v=1"></script>
 <script src="{{ url_for('static', filename='rem.js') }}?v=1"></script>{% endif %}
-<script src="{{ url_for('static', filename='scroll.js') }}?v=2"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -9,6 +9,7 @@
   <script>try{if(localStorage.getItem("theme")==="dark")document.documentElement.dataset.theme="dark";}catch(e){}</script>
   <script>try{var p=parseInt(localStorage.getItem("fontpx"),10),s=localStorage.getItem("fontsize");if(!p&&(s==="l"||s==="xl"))p=17;if(p>=10&&p<=24)document.documentElement.style.fontSize=p+"px";}catch(e){}</script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=40">
+  <script src="{{ url_for('static', filename='scroll.js') }}?v=1"></script>
 </head>
 <body>
 <div class="layout">
@@ -74,7 +75,7 @@
     {% block content %}{% endblock %}
   </main>
 </div>
-<script src="{{ url_for('static', filename='app.js') }}?v=25"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=26"></script>
 {% if news %}
 <div class="scan-overlay news-overlay" id="news-dlg">
   <div class="scan-dialog news-dialog" role="dialog" aria-labelledby="news-title">
