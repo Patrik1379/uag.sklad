@@ -10,7 +10,7 @@ from .db import get_db
 
 LINES_SQL = """
 SELECT pp.id AS pp_id, pp.project_id, pp.qty_required, pp.note AS pp_note, pp.integrated, pp.integrated_qty,
-       pp.qty_ordered, pp.ordered_at,
+       pp.qty_ordered, pp.ordered_at, pp.skip_order,
        pa.id AS part_id, pa.code, pa.order_code, pa.ean, pa.name, pa.image, pa.unit, pa.note AS part_note,
        pa.manufacturer, pa.supplier, pa.location, pa.location_id, pa.rack_id, pa.shelf,
        COALESCE(r.qty, 0) AS received
@@ -50,6 +50,11 @@ def enrich(line):
     line["qty_ordered"] = ordered
     line["ordered"] = min(ordered, line["missing"])
     line["to_order"] = max(line["missing"] - ordered, 0)
+    # vyradené z objednávania (napr. dodá zákazník) – diel chýba, ale neobjednáva sa
+    line["skip_order"] = int(line.get("skip_order") or 0)
+    line["skipped_qty"] = line["to_order"] if line["skip_order"] else 0
+    if line["skip_order"]:
+        line["to_order"] = 0
     return line
 
 
@@ -98,7 +103,8 @@ def to_order_list():
         p.setdefault("lines", []).append(dict(l, project=projects[l["project_id"]]))
     # minimálna zásoba: voľný sklad + už objednané do zásoby pod minimom → doplniť
     stock_rows = {r["id"]: r for r in db.query(
-        "SELECT * FROM parts WHERE COALESCE(min_stock, 0) > 0 OR COALESCE(qty_ordered_free, 0) > 0")}
+        "SELECT * FROM parts WHERE (COALESCE(min_stock, 0) > 0 AND COALESCE(skip_restock, 0) = 0)"
+        " OR COALESCE(qty_ordered_free, 0) > 0")}
     for r in stock_rows.values():
         if r["id"] not in parts:
             parts[r["id"]] = {"part_id": r["id"], "code": r["code"], "order_code": r["order_code"], "ean": r["ean"],
@@ -111,7 +117,7 @@ def to_order_list():
         st = stock_rows.get(p["part_id"]) or {}
         p.setdefault("lines", [])
         p["free"] = free.get(p["part_id"], 0)
-        p["min_stock"] = int(st.get("min_stock") or 0)
+        p["min_stock"] = 0 if st.get("skip_restock") else int(st.get("min_stock") or 0)
         p["ordered_free"] = int(st.get("qty_ordered_free") or 0)
         inq = inquiries.get(p["part_id"])
         p["inquiry_at"], p["inquiry_qty"] = (inq["inquiry_at"], inq["inquiry_qty"]) if inq else (None, None)
@@ -125,6 +131,21 @@ def to_order_list():
         out.append(p)
     out.sort(key=lambda p: ((p["supplier"] or "").strip().lower() or "\uffff", p["code"]))
     return out
+
+
+def skipped_order_list():
+    """Čo je vyradené z „Na objednanie“: riadky aktívnych projektov a vypnuté doplnenie zásoby."""
+    db = get_db()
+    projects = {p["id"]: p for p in db.query("SELECT * FROM projects WHERE status = 'aktivny'")}
+    lines = []
+    for l in (enrich(r) for r in db.query(LINES_SQL + " WHERE pp.skip_order = 1")):
+        if l["project_id"] in projects and l["skipped_qty"]:
+            lines.append(dict(l, project=projects[l["project_id"]]))
+    lines.sort(key=lambda l: (l["project"]["order_no"] or "", l["code"]))
+    free = free_stock_map()
+    stock = [dict(r, free=free.get(r["id"], 0)) for r in db.query(
+        "SELECT * FROM parts WHERE COALESCE(skip_restock, 0) = 1 AND COALESCE(min_stock, 0) > 0 ORDER BY code")]
+    return lines, stock
 
 
 def projects_with_stats(status=None):

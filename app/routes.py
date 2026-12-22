@@ -11,7 +11,7 @@ from .db import get_db
 from .services import (location_label, location_parts, locations_map, racks_map, delete_image, demand_for_part, enrich, free_stock,
                        free_stock_map, next_part_code, project_lines,
                        projects_with_stats, read_bom, scan_variants, normalize_ean, looks_like_ean, ean_valid, decode_barcodes, import_bom_items, parse_eplan_xml, eplan_items, save_image, search_parts, summarize,
-                       LINES_SQL, consume_ordered, to_order_list, find_part_duplicates, duplicate_groups, merge_parts)
+                       LINES_SQL, consume_ordered, to_order_list, skipped_order_list, find_part_duplicates, duplicate_groups, merge_parts)
 
 bp = Blueprint("main", __name__)
 
@@ -605,6 +605,24 @@ def order_undo():
     return _back(url_for("main.to_order_view"))
 
 
+@bp.route("/projekty/<int:pid>/diely/neobjednavat", methods=["POST"])
+@login_required
+def project_lines_skip(pid):
+    """Hromadne: označené diely sa (ne)budú objednávať – vyradenie z „Na objednanie“."""
+    db = get_db()
+    ids = [to_int(x, None) for x in request.form.getlist("pp_id")]
+    ids = [i for i in ids if i]
+    if not ids:
+        flash("Označte aspoň jeden diel.", "error")
+        return redirect(url_for("main.project_detail", pid=pid))
+    skip = 0 if request.form.get("action") == "unskip" else 1
+    for pp in ids:
+        db.execute("UPDATE project_parts SET skip_order = ? WHERE id = ? AND project_id = ?", (skip, pp, pid))
+    db.commit()
+    flash(("Vyradené z objednávania" if skip else "Vrátené do objednávania") + f": {len(ids)}.", "ok")
+    return redirect(url_for("main.project_detail", pid=pid))
+
+
 @bp.route("/projekty/<int:pid>/diely/objednat", methods=["POST"])
 @login_required
 def project_lines_order(pid):
@@ -650,7 +668,15 @@ def to_order_view():
     if request.args.get("export") == "1":
         label = "_".join(x or "bez" for x in (sup, mk) if x is not None)
         return _to_order_export(items, label, proj)
-    ctx = dict(undo=last_undo(), suppliers=suppliers, makers=makers, projects_list=projects_list,
+    sk_lines, sk_stock = skipped_order_list()
+    if proj:
+        sk_lines = [l for l in sk_lines if str(l["project_id"]) == proj] if proj != "zasoba" else []
+        sk_stock = sk_stock if proj == "zasoba" else []
+    if sup is not None:
+        sk_lines = [l for l in sk_lines if norm(l["supplier"]) == sup]; sk_stock = [r for r in sk_stock if norm(r["supplier"]) == sup]
+    if mk is not None:
+        sk_lines = [l for l in sk_lines if norm(l["manufacturer"]) == mk]; sk_stock = [r for r in sk_stock if norm(r["manufacturer"]) == mk]
+    ctx = dict(undo=last_undo(), suppliers=suppliers, sk_lines=sk_lines, sk_stock=sk_stock, makers=makers, projects_list=projects_list,
                sup=sup, mk=mk, proj=proj, filt=filt, mode=mode, by_maker=by_maker, by_project=by_project,
                n_items=sum(1 for p in items if p["to_order"]),
                to_order=sum(p["to_order"] for p in items),
@@ -759,6 +785,56 @@ def to_order_inquiry():
         db.execute("UPDATE parts SET inquiry_at = ?, inquiry_qty = ? WHERE id = ?", (today, qty or None, p["part_id"]))
     db.commit()
     flash(f"Označené ako vydopytované: {len(items)} {'diel' if len(items) == 1 else 'diely' if len(items) < 5 else 'dielov'}.", "ok")
+    return _back(url_for("main.to_order_view"))
+
+
+@bp.route("/na-objednanie/vyradit", methods=["POST"])
+@login_required
+def to_order_skip():
+    """Označené diely sa vyradia z „Na objednanie“ (neobjednávajú sa), v projekte zostávajú.
+
+    S poľom „projekt“ len pre daný projekt (alebo „zasoba“ = nedopĺňať min. zásobu)."""
+    ids = {to_int(x, None) for x in request.form.getlist("part_id")} - {None}
+    proj = request.form.get("projekt") or None
+    if not ids:
+        flash("Označte aspoň jeden diel.", "error")
+        return _back(url_for("main.to_order_view"))
+    items = [p for p in to_order_list() if p["part_id"] in ids]
+    if proj:
+        items = _items_for_project(items, proj)
+    db = get_db()
+    n_lines = n_stock = 0
+    for p in items:
+        for l in p["lines"]:
+            if l["to_order"]:
+                db.execute("UPDATE project_parts SET skip_order = 1 WHERE id = ?", (l["pp_id"],))
+                n_lines += 1
+        if p["restock"] and (proj is None or proj == "zasoba"):
+            db.execute("UPDATE parts SET skip_restock = 1 WHERE id = ?", (p["part_id"],))
+            n_stock += 1
+    db.commit()
+    if n_lines or n_stock:
+        flash(f"Vyradené z objednávania: {len({p['part_id'] for p in items})} "
+              "– nájdete ich dole v časti „Vyradené z objednávania“, odkiaľ ich viete vrátiť.", "ok")
+    else:
+        flash("Pri označených dieloch nebolo čo vyradiť (už sú objednané).", "error")
+    return _back(url_for("main.to_order_view"))
+
+
+@bp.route("/na-objednanie/vratit", methods=["POST"])
+@login_required
+def to_order_unskip():
+    """Vrátiť vyradené riadky projektov (pp_id) / doplnenie zásoby (stock_id) späť do objednávania."""
+    db = get_db()
+    pps = {to_int(x, None) for x in request.form.getlist("pp_id")} - {None}
+    stock = {to_int(x, None) for x in request.form.getlist("stock_id")} - {None}
+    for pp in pps:
+        db.execute("UPDATE project_parts SET skip_order = 0 WHERE id = ?", (pp,))
+    for pid in stock:
+        db.execute("UPDATE parts SET skip_restock = 0 WHERE id = ?", (pid,))
+    db.commit()
+    if pps or stock:
+        flash("Vrátené do objednávania.", "ok")
     return _back(url_for("main.to_order_view"))
 
 

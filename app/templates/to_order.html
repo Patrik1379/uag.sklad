@@ -57,6 +57,7 @@
     <div class="actions">
       {% if n_open %}{% set q = dict(filt) %}{% set _ = q.update({'projekt': key}) %}<a class="btn sm" href="{{ url_for('main.to_order_view', export=1, **q) }}">Excel</a>{% endif %}
       <button class="btn sm" formaction="{{ url_for('main.to_order_inquiry') }}" title="Pri označených dieloch sa zapíše, že dopyt (cenová ponuka) bol odoslaný dodávateľovi">✉ Označiť ako vydopytované</button>
+      <button class="btn sm" formaction="{{ url_for('main.to_order_skip') }}" title="Označené diely sa nebudú objednávať {{ '(nedopĺňať zásobu)' if key == 'zasoba' else 'pre tento projekt' }} – presunú sa dole do „Vyradené z objednávania“, odkiaľ ich viete vrátiť" onclick="return confirm('Vyradiť označené diely z objednávania?')">🚫 Neobjednávať</button>
       <button class="btn sm primary" title="Označené diely sa zapíšu ako objednané len pre {{ 'zásobu' if key == 'zasoba' else 'tento projekt' }} (+ kusy navyše do voľného skladu)">🛒 Označiť ako objednané</button>
     </div>
   </div>
@@ -105,6 +106,7 @@
     <div class="actions">
       {% if n_open %}{% set q = dict(filt) %}{% set _ = q.update({('vyrobca' if by_maker else 'dodavatel'): supplier or '-'}) %}<a class="btn sm" href="{{ url_for('main.to_order_view', export=1, **q) }}">Excel</a>{% endif %}
       <button class="btn sm" formaction="{{ url_for('main.to_order_inquiry') }}" title="Pri označených dieloch sa zapíše, že dopyt (cenová ponuka) bol odoslaný dodávateľovi">✉ Označiť ako vydopytované</button>
+      <button class="btn sm" formaction="{{ url_for('main.to_order_skip') }}" title="Označené diely sa nebudú objednávať{{ ' pre vybraný projekt' if proj else ' (vo všetkých projektoch aj doplnenie zásoby)' }} – presunú sa dole do „Vyradené z objednávania“, odkiaľ ich viete vrátiť" onclick="return confirm('Vyradiť označené diely z objednávania?')">🚫 Neobjednávať</button>
       <button class="btn sm primary" title="Označené diely sa zapíšu ako objednané – do projektov, doplnenie zásoby a kusy navyše do voľného skladu">🛒 Označiť ako objednané</button>
     </div>
   </div>
@@ -158,6 +160,37 @@
 {% else %}
 <div class="card empty">Nič netreba objednať – všetky chýbajúce diely sú objednané.</div>
 {% endfor %}
+{% endif %}
+{% if sk_lines or sk_stock %}
+<details class="card skipped-card" {{ 'open' if request.args.get('vyradene') }}>
+  <summary><h2 style="display:inline;margin:0">🚫 Vyradené z objednávania</h2> <span class="small muted">· {{ sk_lines|length + sk_stock|length }} – nezobrazujú sa vyššie ani v exporte</span></summary>
+  <form method="post" action="{{ url_for('main.to_order_unskip') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="back" value="{{ request.full_path }}">
+    <div class="table-wrap"><table class="data">
+      <thead><tr><th class="chk"><input type="checkbox" class="chk-group" title="Označiť všetky"></th><th>Objednávacie číslo</th><th>Názov</th><th>Projekt / zásoba</th><th class="num">Chýba (neobjednané)</th><th></th></tr></thead>
+      <tbody>
+      {% for l in sk_lines %}
+      <tr><td class="chk"><input type="checkbox" name="pp_id" value="{{ l.pp_id }}" class="row-chk"></td>
+        <td><a href="{{ url_for('main.part_detail', part_id=l.part_id) }}"><strong>{{ l.order_code or l.code }}</strong></a></td>
+        <td>{{ l.name }}{% if l.manufacturer %}<div class="small muted">{{ l.manufacturer }}{% if l.supplier %} · {{ l.supplier }}{% endif %}</div>{% endif %}</td>
+        <td><a href="{{ url_for('main.project_detail', pid=l.project_id) }}">{{ l.project.order_no }}</a> {{ l.project.name }}</td>
+        <td class="num">{{ l.skipped_qty }} {{ l.unit }}</td>
+        <td><button class="btn sm" name="pp_id" value="{{ l.pp_id }}">↩ Vrátiť</button></td></tr>
+      {% endfor %}
+      {% for r in sk_stock %}
+      <tr><td class="chk"><input type="checkbox" name="stock_id" value="{{ r.id }}" class="row-chk"></td>
+        <td><a href="{{ url_for('main.part_detail', part_id=r.id) }}"><strong>{{ r.order_code or r.code }}</strong></a></td>
+        <td>{{ r.name }}{% if r.manufacturer %}<div class="small muted">{{ r.manufacturer }}{% if r.supplier %} · {{ r.supplier }}{% endif %}</div>{% endif %}</td>
+        <td>📦 Zásoba <span class="muted">(voľných {{ r.free }} / min. {{ r.min_stock }})</span></td>
+        <td class="num">{{ [r.min_stock - r.free - (r.qty_ordered_free or 0), 0]|max }} {{ r.unit }}</td>
+        <td><button class="btn sm" name="stock_id" value="{{ r.id }}">↩ Vrátiť</button></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <div style="margin-top:.6rem"><button class="btn sm primary">↩ Vrátiť označené do objednávania</button></div>
+  </form>
+</details>
 {% endif %}
 <script>
 // oprava počtu objednaných priamo v zozname
