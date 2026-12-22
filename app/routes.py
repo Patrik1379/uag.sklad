@@ -11,7 +11,7 @@ from .db import get_db
 from .services import (location_label, location_parts, locations_map, racks_map, delete_image, demand_for_part, enrich, free_stock,
                        free_stock_map, next_part_code, project_lines,
                        projects_with_stats, read_bom, scan_variants, normalize_ean, looks_like_ean, ean_valid, decode_barcodes, import_bom_items, parse_eplan_xml, eplan_items, save_image, search_parts, summarize,
-                       LINES_SQL, consume_ordered, to_order_list, skipped_order_list, find_part_duplicates, duplicate_groups, merge_parts)
+                       LINES_SQL, consume_ordered, to_order_list, skipped_order_list, PART_KINDS, find_part_duplicates, duplicate_groups, merge_parts)
 
 bp = Blueprint("main", __name__)
 
@@ -425,7 +425,9 @@ def project_detail(pid):
         l["free"] = free.get(l["part_id"], 0)
     order = {"missing": 0, "partial": 1, "ok": 2, "integrated": 3}
     lines.sort(key=lambda l: (order[l["state"]], l["code"]))
+    kind_counts = {k: sum(1 for l in lines if l["kind"] == k) for k, _ in PART_KINDS}
     return render_template("project_detail.html", project=project, lines=lines, stats=summarize(lines), undo=last_undo(),
+                           part_kinds=PART_KINDS, kind_counts=kind_counts,
                            filt=request.args.get("filter", "vsetky"))
 
 
@@ -652,6 +654,9 @@ def to_order_view():
         v = request.args.get(name)
         return None if v in (None, "") else ("" if v == "-" else v)
     sup, mk, proj = arg("dodavatel"), arg("vyrobca"), request.args.get("projekt") or None
+    typ = request.args.get("typ") or None
+    if typ not in dict(PART_KINDS):
+        typ = None
     order = lambda vals: sorted(vals, key=lambda s: (not s, s.lower()))
     suppliers = order({norm(p["supplier"]) for p in all_items})
     makers = order({norm(p["manufacturer"]) for p in all_items})
@@ -661,12 +666,14 @@ def to_order_view():
         items = [p for p in items if norm(p["supplier"]) == sup]
     if mk is not None:
         items = [p for p in items if norm(p["manufacturer"]) == mk]
+    if typ:
+        items = [p for p in items if p["kind"] == typ]
     if proj:
         items = _items_for_project(items, proj)
     filt = {k: v for k, v in (("dodavatel", request.args.get("dodavatel")), ("vyrobca", request.args.get("vyrobca")),
-                              ("projekt", proj)) if v}
+                              ("projekt", proj), ("typ", typ)) if v}
     if request.args.get("export") == "1":
-        label = "_".join(x or "bez" for x in (sup, mk) if x is not None)
+        label = "_".join([x or "bez" for x in (sup, mk) if x is not None] + ([dict(PART_KINDS)[typ]] if typ else []))
         return _to_order_export(items, label, proj)
     sk_lines, sk_stock = skipped_order_list()
     if proj:
@@ -676,7 +683,10 @@ def to_order_view():
         sk_lines = [l for l in sk_lines if norm(l["supplier"]) == sup]; sk_stock = [r for r in sk_stock if norm(r["supplier"]) == sup]
     if mk is not None:
         sk_lines = [l for l in sk_lines if norm(l["manufacturer"]) == mk]; sk_stock = [r for r in sk_stock if norm(r["manufacturer"]) == mk]
-    ctx = dict(undo=last_undo(), suppliers=suppliers, sk_lines=sk_lines, sk_stock=sk_stock, makers=makers, projects_list=projects_list,
+    if typ:
+        sk_lines = [l for l in sk_lines if l["kind"] == typ]; sk_stock = [x for x in sk_stock if x["kind"] == typ]
+    kind_counts = {k: sum(1 for p in all_items if p["kind"] == k and p["to_order"]) for k, _ in PART_KINDS}
+    ctx = dict(undo=last_undo(), suppliers=suppliers, sk_lines=sk_lines, part_kinds=PART_KINDS, typ=typ, kind_counts=kind_counts, sk_stock=sk_stock, makers=makers, projects_list=projects_list,
                sup=sup, mk=mk, proj=proj, filt=filt, mode=mode, by_maker=by_maker, by_project=by_project,
                n_items=sum(1 for p in items if p["to_order"]),
                to_order=sum(p["to_order"] for p in items),

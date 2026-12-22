@@ -2,6 +2,7 @@
 import csv
 import io
 import os
+import re
 import uuid
 
 from flask import current_app
@@ -24,10 +25,29 @@ LEFT JOIN (
 """
 
 
+# typ dielu podľa objednávacieho čísla (filtre v Dieloch projektu a Na objednanie)
+PART_KINDS = [("plech", "Plech"), ("tlac", "Tlač"), ("cnc", "CNC"), ("spojovak", "Spojovák"), ("ostatne", "Ostatné")]
+_FASTENER = re.compile(r"(?<![A-Z])(DIN|ISO)(?![A-Z])")
+
+
+def part_kind(order_code, code=None):
+    s = f"{order_code or ''} {code or ''}".upper()
+    if "UAG_P" in s:
+        return "plech"
+    if "UAG_T" in s:
+        return "tlac"
+    if "UAG_C" in s:
+        return "cnc"
+    if _FASTENER.search(s):
+        return "spojovak"
+    return "ostatne"
+
+
 def enrich(line):
     req = int(line["qty_required"] or 0)
     rec = int(line["received"] or 0)
     line["received"] = rec
+    line["kind"] = part_kind(line.get("order_code"), line.get("code"))
     # kusy už zaintegrované na stroji sa nenaskladňujú – zmenšujú potrebu zo skladu
     integ = int(line.get("integrated_qty") or 0) or (req if line.get("integrated") else 0)
     integ = min(max(integ, 0), req)
@@ -118,6 +138,7 @@ def to_order_list():
         p.setdefault("lines", [])
         p["free"] = free.get(p["part_id"], 0)
         p["min_stock"] = 0 if st.get("skip_restock") else int(st.get("min_stock") or 0)
+        p["kind"] = part_kind(p.get("order_code"), p.get("code"))
         p["ordered_free"] = int(st.get("qty_ordered_free") or 0)
         inq = inquiries.get(p["part_id"])
         p["inquiry_at"], p["inquiry_qty"] = (inq["inquiry_at"], inq["inquiry_qty"]) if inq else (None, None)
@@ -143,7 +164,7 @@ def skipped_order_list():
             lines.append(dict(l, project=projects[l["project_id"]]))
     lines.sort(key=lambda l: (l["project"]["order_no"] or "", l["code"]))
     free = free_stock_map()
-    stock = [dict(r, free=free.get(r["id"], 0)) for r in db.query(
+    stock = [dict(r, free=free.get(r["id"], 0), kind=part_kind(r["order_code"], r["code"])) for r in db.query(
         "SELECT * FROM parts WHERE COALESCE(skip_restock, 0) = 1 AND COALESCE(min_stock, 0) > 0 ORDER BY code")]
     return lines, stock
 
