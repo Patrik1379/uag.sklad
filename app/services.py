@@ -11,7 +11,7 @@ from .db import get_db
 
 LINES_SQL = """
 SELECT pp.id AS pp_id, pp.project_id, pp.qty_required, pp.note AS pp_note, pp.integrated, pp.integrated_qty,
-       pp.qty_ordered, pp.ordered_at, pp.skip_order,
+       pp.qty_ordered, pp.ordered_at, pp.skip_order, pp.source,
        pa.id AS part_id, pa.code, pa.order_code, pa.ean, pa.name, pa.image, pa.unit, pa.note AS part_note,
        pa.manufacturer, pa.supplier, pa.location, pa.location_id, pa.rack_id, pa.shelf,
        COALESCE(r.qty, 0) AS received
@@ -139,6 +139,7 @@ def to_order_list():
         p["free"] = free.get(p["part_id"], 0)
         p["min_stock"] = 0 if st.get("skip_restock") else int(st.get("min_stock") or 0)
         p["kind"] = part_kind(p.get("order_code"), p.get("code"))
+        p["eplan"] = any(l.get("source") == "eplan" for l in p["lines"])
         p["ordered_free"] = int(st.get("qty_ordered_free") or 0)
         inq = inquiries.get(p["part_id"])
         p["inquiry_at"], p["inquiry_qty"] = (inq["inquiry_at"], inq["inquiry_qty"]) if inq else (None, None)
@@ -581,8 +582,10 @@ def merge_parts(keep_id, other_ids):
     return n
 
 
-def import_bom_items(project_id, items):
-    """Vloží položky kusovníka do projektu. Chýbajúce skladové karty vytvorí, náhľady doplní."""
+def import_bom_items(project_id, items, source="bom"):
+    """Vloží položky kusovníka do projektu. Chýbajúce skladové karty vytvorí, náhľady doplní.
+
+    source = odkiaľ diely prišli („eplan“ / „bom“) – podľa toho filter Eplan v Dieloch projektu."""
     db = get_db()
     stats = {"linked": 0, "created": 0, "images": 0, "matched": 0}
     seen = {}            # part_id → project_parts.id pridané v tomto importe (rovnaký diel viackrát → sčítať)
@@ -638,13 +641,13 @@ def import_bom_items(project_id, items):
         ex = db.query("SELECT id FROM project_parts WHERE project_id = ? AND part_id = ?",
                       (project_id, part_id), one=True)
         if ex:
-            db.execute("UPDATE project_parts SET qty_required = ?, note = COALESCE(?, note) WHERE id = ?",
-                       (it["qty"], note, ex["id"]))
+            db.execute("UPDATE project_parts SET qty_required = ?, note = COALESCE(?, note), source = ? WHERE id = ?",
+                       (it["qty"], note, source, ex["id"]))
             seen[part_id] = ex["id"]
         else:
             seen[part_id] = db.execute(
-                "INSERT INTO project_parts (project_id, part_id, qty_required, note) VALUES (?, ?, ?, ?) RETURNING id",
-                (project_id, part_id, it["qty"], note))
+                "INSERT INTO project_parts (project_id, part_id, qty_required, note, source) VALUES (?, ?, ?, ?, ?) RETURNING id",
+                (project_id, part_id, it["qty"], note, source))
         stats["linked"] += 1
     return stats
 

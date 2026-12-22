@@ -426,6 +426,7 @@ def project_detail(pid):
     order = {"missing": 0, "partial": 1, "ok": 2, "integrated": 3}
     lines.sort(key=lambda l: (order[l["state"]], l["code"]))
     kind_counts = {k: sum(1 for l in lines if l["kind"] == k) for k, _ in PART_KINDS}
+    kind_counts["eplan"] = sum(1 for l in lines if l.get("source") == "eplan")
     return render_template("project_detail.html", project=project, lines=lines, stats=summarize(lines), undo=last_undo(),
                            part_kinds=PART_KINDS, kind_counts=kind_counts,
                            filt=request.args.get("filter", "vsetky"))
@@ -655,7 +656,7 @@ def to_order_view():
         return None if v in (None, "") else ("" if v == "-" else v)
     sup, mk, proj = arg("dodavatel"), arg("vyrobca"), request.args.get("projekt") or None
     typ = request.args.get("typ") or None
-    if typ not in dict(PART_KINDS):
+    if typ not in dict(PART_KINDS) and typ != "eplan":
         typ = None
     order = lambda vals: sorted(vals, key=lambda s: (not s, s.lower()))
     suppliers = order({norm(p["supplier"]) for p in all_items})
@@ -666,14 +667,16 @@ def to_order_view():
         items = [p for p in items if norm(p["supplier"]) == sup]
     if mk is not None:
         items = [p for p in items if norm(p["manufacturer"]) == mk]
-    if typ:
+    if typ == "eplan":
+        items = [p for p in items if p["eplan"]]
+    elif typ:
         items = [p for p in items if p["kind"] == typ]
     if proj:
         items = _items_for_project(items, proj)
     filt = {k: v for k, v in (("dodavatel", request.args.get("dodavatel")), ("vyrobca", request.args.get("vyrobca")),
                               ("projekt", proj), ("typ", typ)) if v}
     if request.args.get("export") == "1":
-        label = "_".join([x or "bez" for x in (sup, mk) if x is not None] + ([dict(PART_KINDS)[typ]] if typ else []))
+        label = "_".join([x or "bez" for x in (sup, mk) if x is not None] + ([dict(PART_KINDS, eplan="Eplan")[typ]] if typ else []))
         return _to_order_export(items, label, proj)
     sk_lines, sk_stock = skipped_order_list()
     if proj:
@@ -683,9 +686,12 @@ def to_order_view():
         sk_lines = [l for l in sk_lines if norm(l["supplier"]) == sup]; sk_stock = [r for r in sk_stock if norm(r["supplier"]) == sup]
     if mk is not None:
         sk_lines = [l for l in sk_lines if norm(l["manufacturer"]) == mk]; sk_stock = [r for r in sk_stock if norm(r["manufacturer"]) == mk]
-    if typ:
+    if typ == "eplan":
+        sk_lines = [l for l in sk_lines if l.get("source") == "eplan"]; sk_stock = []
+    elif typ:
         sk_lines = [l for l in sk_lines if l["kind"] == typ]; sk_stock = [x for x in sk_stock if x["kind"] == typ]
     kind_counts = {k: sum(1 for p in all_items if p["kind"] == k and p["to_order"]) for k, _ in PART_KINDS}
+    kind_counts["eplan"] = sum(1 for p in all_items if p["eplan"] and p["to_order"])
     ctx = dict(undo=last_undo(), suppliers=suppliers, sk_lines=sk_lines, part_kinds=PART_KINDS, typ=typ, kind_counts=kind_counts, sk_stock=sk_stock, makers=makers, projects_list=projects_list,
                sup=sup, mk=mk, proj=proj, filt=filt, mode=mode, by_maker=by_maker, by_project=by_project,
                n_items=sum(1 for p in items if p["to_order"]),
@@ -1177,7 +1183,7 @@ def eplan_preview(token):
                      f"Importované z EPLAN: {parsed['filename']}\nZapočítané časti: {', '.join(selected)}"))
         else:
             pid = project["id"]
-        st = import_bom_items(pid, items)
+        st = import_bom_items(pid, items, source="eplan")
         db.commit()
         os.remove(path)
         if project is None and created_new:

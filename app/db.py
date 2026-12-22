@@ -285,6 +285,9 @@ def init_db(retries: int = 30):
     _add_column(db, "project_parts", "qty_ordered", "INTEGER NOT NULL DEFAULT 0")  # objednané, ešte nedodané ks
     _add_column(db, "project_parts", "ordered_at", "VARCHAR(20)")                  # dátum poslednej objednávky
     _add_column(db, "project_parts", "skip_order", "INTEGER NOT NULL DEFAULT 0")   # vyradené z „Na objednanie“
+    if _add_column(db, "project_parts", "source", "VARCHAR(20)"):                 # odkiaľ diel prišiel: eplan / bom
+        # staršie importy z EPLANu spoznáme podľa poznámky, ktorú EPLAN import vždy zapisuje
+        db.execute("UPDATE project_parts SET source = 'eplan' WHERE note LIKE 'Označenie v schéme:%' OR note LIKE 'Káble:%'")
     _add_column(db, "parts", "skip_restock", "INTEGER NOT NULL DEFAULT 0")         # nedopĺňať min. zásobu
     _add_column(db, "projects", "external_ref", "VARCHAR(60)")   # napr. "pm:12" = projekt z Projekt manažéra
     _add_column(db, "projects", "external_url", "VARCHAR(300)")

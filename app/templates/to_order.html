@@ -45,6 +45,7 @@
     <select name="typ" onchange="this.form.submit()">
       <option value="">všetky</option>
       {% for k, label in part_kinds %}<option value="{{ k }}" {{ 'selected' if typ == k }}>{{ label }}{% if kind_counts[k] %} ({{ kind_counts[k] }}){% endif %}</option>{% endfor %}
+      <option value="eplan" {{ 'selected' if typ == 'eplan' }}>Z Eplanu{% if kind_counts.eplan %} ({{ kind_counts.eplan }}){% endif %}</option>
     </select></label>
   <noscript><button class="btn sm">Použiť</button></noscript>
   {% if filt %}<a href="{{ url_for('main.to_order_view', **({'podla': mode} if mode != 'dodavatel' else {})) }}">✕ zrušiť filtre</a>{% endif %}

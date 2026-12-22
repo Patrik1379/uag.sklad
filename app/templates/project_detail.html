@@ -48,6 +48,7 @@
     <span class="small muted" style="align-self:center">Typ:</span>
     <a href="#" data-k="" class="on">Všetky</a>
     {% for k, label in part_kinds %}{% if kind_counts[k] %}<a href="#" data-k="{{ k }}">{{ label }} ({{ kind_counts[k] }})</a>{% endif %}{% endfor %}
+    {% if kind_counts.eplan %}<a href="#" data-k="eplan" title="Diely naimportované z EPLANu">⚡ Eplan ({{ kind_counts.eplan }})</a>{% endif %}
   </div>
   {% endif %}
   {% if lines %}
@@ -70,7 +71,7 @@
     <thead><tr><th class="chk"><input type="checkbox" id="chk-all" title="Označiť všetky zobrazené"></th><th></th><th data-f>Označenie / obj. číslo</th><th data-f>Poznámka</th><th data-f>Názov</th><th data-f>Umiestnenie</th><th class="num">Potrebné</th><th class="num">Naskladnené</th><th class="num">Chýba</th><th class="num" title="Objednané a ešte nedodané kusy – príjem do projektu ich automaticky odpočíta">Objednané</th><th class="num">Objednať</th><th>Stav</th><th></th></tr></thead>
     <tbody>
     {% for l in lines %}
-      <tr id="pp-{{ l.pp_id }}" class="row-{{ l.state }}" data-kind="{{ l.kind }}" data-state="{{ l.state if l.state in ('ok', 'integrated') else 'missing' }}" data-order="{{ 1 if l.to_order else 0 }}">
+      <tr id="pp-{{ l.pp_id }}" class="row-{{ l.state }}" data-kind="{{ l.kind }}" data-src="{{ l.source or '' }}" data-state="{{ l.state if l.state in ('ok', 'integrated') else 'missing' }}" data-order="{{ 1 if l.to_order else 0 }}">
         <td class="chk"><input type="checkbox" name="pp_id" value="{{ l.pp_id }}" form="bulk-int" class="line-chk" aria-label="Označiť {{ l.code }}"></td>
         <td style="width:3.6rem">{{ thumb(l.image, l.name, upload=url_for('main.part_image', part_id=l.part_id)) }}</td>
         <td class="mono"><a href="{{ url_for('main.part_detail', part_id=l.part_id) }}"><b>{{ l.code }}</b></a>
@@ -230,7 +231,8 @@
     document.querySelectorAll('#kind-filters a').forEach(x => x.classList.toggle('on', x.dataset.k === k));
     document.querySelectorAll('#lines tbody tr[data-state]').forEach(tr => {
       const okState = f === 'vsetky' || tr.dataset.state === f || (f === 'order' && tr.dataset.order === '1');
-      tr.style.display = okState && (!k || tr.dataset.kind === k) ? '' : 'none';
+      const okKind = !k || (k === 'eplan' ? tr.dataset.src === 'eplan' : tr.dataset.kind === k);
+      tr.style.display = okState && okKind ? '' : 'none';
     });
     try { sessionStorage.setItem(key, f); sessionStorage.setItem(kkey, k); } catch (e) {}
   };
