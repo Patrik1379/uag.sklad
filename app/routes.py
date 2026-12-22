@@ -11,7 +11,7 @@ from .db import get_db
 from .services import (location_label, location_parts, locations_map, racks_map, delete_image, demand_for_part, enrich, free_stock,
                        free_stock_map, next_part_code, project_lines,
                        projects_with_stats, read_bom, scan_variants, normalize_ean, looks_like_ean, ean_valid, decode_barcodes, import_bom_items, parse_eplan_xml, eplan_items, save_image, search_parts, summarize,
-                       LINES_SQL, consume_ordered, to_order_list, skipped_order_list, PART_KINDS, find_part_duplicates, duplicate_groups, merge_parts)
+                       LINES_SQL, consume_ordered, to_order_list, skipped_order_list, PART_KINDS, part_kind, find_part_duplicates, duplicate_groups, merge_parts)
 
 bp = Blueprint("main", __name__)
 
@@ -1256,6 +1256,26 @@ def bom_template():
 # Skladové karty (diely)
 # =============================================================================
 
+def _kind_filter(rows):
+    """Filter podľa typu dielu (?typ=plech|tlac|cnc|spojovak|ostatne|eplan) pre zoznamy skladových kariet.
+
+    Vracia (vyfiltrované riadky, zvolený typ, počty podľa typu z nevyfiltrovaných riadkov)."""
+    eplan_ids = {r["part_id"] for r in get_db().query("SELECT DISTINCT part_id FROM project_parts WHERE source = 'eplan'")}
+    for r in rows:
+        r["kind"] = part_kind(r.get("order_code"), r.get("code"))
+        r["eplan"] = r["id"] in eplan_ids
+    counts = {k: sum(1 for r in rows if r["kind"] == k) for k, _ in PART_KINDS}
+    counts["eplan"] = sum(1 for r in rows if r["eplan"])
+    typ = request.args.get("typ") or None
+    if typ == "eplan":
+        rows = [r for r in rows if r["eplan"]]
+    elif typ in dict(PART_KINDS):
+        rows = [r for r in rows if r["kind"] == typ]
+    else:
+        typ = None
+    return rows, typ, counts
+
+
 @bp.route("/diely")
 @login_required
 def parts():
@@ -1286,7 +1306,9 @@ def parts():
         rows.sort(key=lambda r: order[r["id"]])
     if only_free:
         rows = [r for r in rows if int(r["free"] or 0) > 0]
+    rows, typ, kind_counts = _kind_filter(rows)
     return render_template("parts.html", parts=rows[:500], q=q, only_free=only_free,
+                           part_kinds=PART_KINDS, typ=typ, kind_counts=kind_counts,
                            rack=racks_map().get(rack_filter), loc=locations_map().get(loc_filter))
 
 
@@ -1439,7 +1461,8 @@ def free_stock_view():
                                     key=lambda l: (l["project"]["deadline"] is None, str(l["project"]["deadline"] or "")))
             parts.append(p)
         parts.sort(key=lambda p: (not p["needed_in"], p["code"]))
-    return render_template("free_stock.html", parts=parts,
+    parts, typ, kind_counts = _kind_filter(parts)
+    return render_template("free_stock.html", parts=parts, part_kinds=PART_KINDS, typ=typ, kind_counts=kind_counts,
                            total=sum(p["free"] for p in parts),
                            usable=sum(1 for p in parts if p["needed_in"]))
 

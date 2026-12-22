@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from '_macros.html' import thumb, location %}
+{% from '_macros.html' import thumb, location, kind_chips %}
 {% block title %}Skladové karty{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -7,13 +7,14 @@
   <div class="actions">
     <form method="get" style="display:flex;gap:0.533rem;align-items:center">
       <input type="search" name="q" value="{{ q }}" placeholder="Hľadať vo všetkých údajoch…" style="width:18.667rem">
-      {% if rack %}<input type="hidden" name="regal" value="{{ rack.id }}">{% endif %}{% if loc %}<input type="hidden" name="lokacia" value="{{ loc.id }}">{% endif %}
+      {% if rack %}<input type="hidden" name="regal" value="{{ rack.id }}">{% endif %}{% if loc %}<input type="hidden" name="lokacia" value="{{ loc.id }}">{% endif %}{% if typ %}<input type="hidden" name="typ" value="{{ typ }}">{% endif %}
       <label style="margin:0;font-weight:500;white-space:nowrap"><input type="checkbox" name="volne" value="1" {{ 'checked' if only_free }} onchange="this.form.submit()"> len voľný sklad</label>
       <button class="btn">Hľadať</button></form>
     {% if current_user.role == 'admin' %}<a class="btn" href="{{ url_for('main.part_duplicates') }}" title="Karty s rovnakým objednávacím číslom alebo EAN">Duplicity</a>{% endif %}
     <a class="btn primary" href="{{ url_for('main.part_new') }}">+ Nová karta</a>
   </div>
 </div>
+{{ kind_chips(part_kinds, kind_counts, typ) }}
 <div class="card table-wrap sticky-wrap">
   <table class="data sticky-head" data-colfilter>
     <thead><tr><th></th><th data-f>Označenie</th><th data-f>Objednávacie číslo</th><th data-f>EAN</th><th data-f>Názov</th><th data-f>Výrobca</th><th data-f>Kategória</th><th data-f>Umiestnenie</th><th class="num">Plánované</th><th class="num">Na sklade</th><th class="num">Voľné</th></tr></thead>

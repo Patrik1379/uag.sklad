@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from '_macros.html' import thumb, location %}
+{% from '_macros.html' import thumb, location, kind_chips %}
 {% block title %}Voľný sklad{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -12,6 +12,7 @@
   <div class="card"><div class="label">Využiteľné v projektoch</div><div class="value good">{{ usable }}</div><div class="sub">druhov dielov chýba v aktívnych projektoch</div></div>
 </div>
 
+{{ kind_chips(part_kinds, kind_counts, typ) }}
 <div class="card table-wrap sticky-wrap">
   <table class="data sticky-head" data-colfilter>
     <thead><tr><th></th><th data-f>Označenie</th><th data-f>Objednávacie číslo</th><th data-f>Názov</th><th data-f>Umiestnenie</th><th class="num">Voľné ks</th><th data-f>Chýba v projektoch</th></tr></thead>
